@@ -245,10 +245,10 @@ struct SceneView: View {
         switch companion {
         case .sea:
             [Piece(d: "M-20 -400H410V520H-20Z", color: 0xBFE6F2, outline: false),
-             Piece(d: Self.circle(290, 150, 42), color: 0xFFC94A),
+             Piece(d: Self.circle(334, 192, 32), color: 0xFFC94A),
              Piece(d: "M-20 262H410V520H-20Z", color: 0x2B86B8),
-             Piece(d: "M150 250L222 120L222 250Z", color: 0xFFFFFF),
-             Piece(d: "M232 250L232 142L286 250Z", color: 0xF2553D),
+             Piece(d: "M150 250L222 152L222 250Z", color: 0xFFFFFF),
+             Piece(d: "M232 250L232 168L286 250Z", color: 0xF2553D),
              Piece(d: "M136 262H302C296 288 280 300 262 300H172C154 300 142 284 136 262Z", color: 0x8F2413),
              Piece(d: "M-20 330C50 310 110 346 190 328S330 312 410 334V520H-20Z", color: 0x159A94),
              Piece(d: "M-20 396C60 372 140 408 220 390S350 378 410 398V520H-20Z", color: 0xF7D79A),
@@ -256,7 +256,7 @@ struct SceneView: View {
              Piece(d: "M-20 462C100 444 260 476 410 454V520H-20Z", color: 0x7A5A2B)]
         case .city:
             [Piece(d: "M-20 -400H410V520H-20Z", color: 0xFFD3B0, outline: false),
-             Piece(d: Self.circle(110, 150, 40), color: 0xF2553D),
+             Piece(d: Self.circle(123, 226, 38), color: 0xF2553D),
              Piece(d: "M-20 260H40V220H96V280H150V200H206V250H262V180H318V240H410V520H-20Z", color: 0xF7A08C),
              Piece(d: "M-20 350H20V290H86V330H120V240L146 210L172 240V320H226V270H292V310H330V260H410V520H-20Z", color: 0xC24F76),
              Piece(d: "M-20 420H60V360H110V400H176V340H240V390H300V350H352V410H410V520H-20Z", color: 0x5B4A9C),
@@ -264,8 +264,8 @@ struct SceneView: View {
              Piece(d: "M-20 462C100 446 260 470 410 452V520H-20Z", color: 0x2C2F5B)]
         default:
             [Piece(d: "M-20 -400H410V520H-20Z", color: 0xD8EEF8, outline: false),
-             Piece(d: Self.circle(286, 132, 40), color: 0xFFC94A),
-             Piece(d: "M-20 280L70 176L128 240L206 140L300 250L346 206L410 280V520H-20Z", color: 0x8FB8D8),
+             Piece(d: Self.circle(298, 192, 32), color: 0xFFC94A),
+             Piece(d: "M-20 280L70 176L128 240L206 164L300 250L346 206L410 280V520H-20Z", color: 0x8FB8D8),
              Piece(d: "M-20 330C60 268 130 288 190 310S320 268 410 304V520H-20Z", color: 0xF7A08C),
              Piece(d: "M-20 392C70 340 150 380 230 360S340 332 410 370V520H-20Z", color: 0xF2553D),
              Piece(d: Self.tree(70, 376, 60), color: 0x7D1F10),

@@ -52,6 +52,8 @@ struct TodayView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 16)
             .background(theme.lower, ignoresSafeAreaEdges: .all)
+            // Dark ground gets dark glass with white text, so labels always read.
+            .environment(\.colorScheme, theme.isLowerDark ? .dark : .light)
         }
         .background(theme.ground, ignoresSafeAreaEdges: .all)
         .animation(.smooth, value: companion)
@@ -142,11 +144,11 @@ struct TodayView: View {
                     if session.state != nil { showSession = true } else { showAdd = true }
                 } label: {
                     Image(systemName: session.state == nil ? "timer" : "book.pages.fill")
-                        .font(.title3.weight(.semibold)).foregroundStyle(.white)
+                        .font(.title3.weight(.semibold)).foregroundStyle(companion.theme.isLowerDark ? Color.ink : .white)
                         .frame(maxWidth: .infinity).frame(height: 52)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(.ink).interactive(), in: .capsule)
+                .glassEffect(.regular.tint(companion.theme.isLowerDark ? .sun : .ink).interactive(), in: .capsule)
                 .accessibilityLabel(session.state == nil ? "Start a reading session" : "Return to your session")
                 .accessibilityIdentifier("timer")
             }
@@ -158,7 +160,7 @@ struct TodayView: View {
             label().font(.title3.bold()).frame(maxWidth: .infinity).frame(height: 52)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.ink)
+        .foregroundStyle(companion.theme.lowerText)
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 
@@ -172,7 +174,7 @@ struct TodayView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(current.title).font(.headline).lineLimit(1)
                                 Text("Page \(current.currentPage) of \(current.totalPages)").font(.subheadline)
-                                ProgressLine(value: current.progress).padding(.top, 3)
+                                ProgressLine(value: current.progress, color: companion.theme.lowerText).padding(.top, 3)
                             }
                         }
                         .contentShape(.rect)
@@ -199,7 +201,7 @@ struct TodayView: View {
                 .buttonStyle(.plain)
             }
         }
-        .foregroundStyle(Color.ink)
+        .foregroundStyle(companion.theme.lowerText)
         .padding(12)
         .glassEffect(.regular, in: .rect(cornerRadius: 28))
     }

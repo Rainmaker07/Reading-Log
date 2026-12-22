@@ -9,15 +9,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    name: ${{ matrix.name }}
+    name: Build and test
     runs-on: macos-26
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Unit tests, target: ReadingLogTests }
-          - { name: Screens, target: ReadingLogUITests }
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
@@ -26,11 +20,11 @@ jobs:
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
           xcodegen generate
       - name: Build and test
-        run: ci/test.sh ${{ matrix.target }}
+        run: ci/test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.target }}
+          name: results
           path: |
             build/screenshots
             build/log.txt

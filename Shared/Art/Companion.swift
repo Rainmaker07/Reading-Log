@@ -13,6 +13,7 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         var ground: Color
         var lower: Color
         var lowerText: Color = .ink
+        var isLowerDark: Bool { lowerText == .white }
     }
 
     var id: String { rawValue }

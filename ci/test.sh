@@ -1,7 +1,6 @@
 #!/bin/bash
-# Usage: ci/test.sh <test target>
+# Builds once, then runs the unit tests and the screen walkthrough.
 set -uo pipefail
-target="$1"
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 phones = [(rt, d) for rt, ds in json.load(sys.stdin)["devices"].items() if "iOS-26" in rt for d in ds if d["name"].startswith("iPhone")]
@@ -10,7 +9,7 @@ print(phones[-1][1]["udid"])') || { echo "::error::No iOS 26 iPhone simulator fo
 xcrun simctl boot "$device" || true
 mkdir -p build
 xcodebuild test -project ReadingLog.xcodeproj -scheme ReadingLog -destination "id=$device" \
-  -only-testing:"$target" -derivedDataPath build/dd -resultBundlePath build/result.xcresult \
+  -derivedDataPath build/dd -resultBundlePath build/result.xcresult \
   COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee build/log.txt | grep -E "error:|warning: .*swift|Test Case|TEST|BUILD|Executed" 
 status=${PIPESTATUS[0]}
 # Repeat errors as annotations so they show on the commit.

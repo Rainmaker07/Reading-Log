@@ -80,6 +80,18 @@ final class ScreenTests: XCTestCase {
         snap("11-today-minutes")
     }
 
+    func testDarkMode() {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        for tab in ["Goals", "Journey", "Library"] {
+            app.tabBars.buttons[tab].tap()
+            XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
+            snap("30-dark-\(tab.lowercased())")
+        }
+    }
+
     func testOtherPictures() {
         for name in ["stack", "hills", "sea", "city", "rabbit", "frog"] {
             let app = launch(name)
