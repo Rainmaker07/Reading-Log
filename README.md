@@ -1,1 +1,20 @@
-# Reading-Log
+# Reading Log
+
+An iPhone app for reading goals. A creature, a paper stack or a painted scene fills up as you read, and each book adds its own colour. Needs iOS 26.
+
+- `App` screens, `Shared` data, logic and artwork, `Widgets` widgets and the Live Activity
+- The Xcode project is generated: `brew install xcodegen && xcodegen generate`
+- Launch with `-demo` for sample data that is never saved
+
+## TestFlight
+
+Every push runs the tests on a GitHub Mac runner. If they pass, the build is signed and uploaded for internal testers once these repository secrets exist:
+
+| Secret | Value |
+| --- | --- |
+| `ASC_KEY_P8` | Contents of the App Store Connect API key file |
+| `ASC_KEY_ID` | The key's ID |
+| `ASC_ISSUER_ID` | The issuer ID above the key list |
+| `APPLE_TEAM_ID` | Your 10-character team ID |
+
+The bundle ID is `com.rainmaker07.readinglog`. The app must exist in App Store Connect before the first upload.

@@ -1,0 +1,62 @@
+name: iOS
+on:
+  push:
+    branches: [main, claude/serene-cannon-w1c20b]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Unit tests, target: ReadingLogTests }
+          - { name: Screens, target: ReadingLogUITests }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          xcodebuild -version
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          xcodegen generate
+      - name: Build and test
+        run: ci/test.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            build/screenshots
+            build/log.txt
+  testflight:
+    name: TestFlight
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      READY: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - name: Check for signing secrets
+        if: env.READY != 'true'
+        run: echo "::warning::TestFlight upload skipped. Add ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID as repository secrets."
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+      - name: Generate the Xcode project
+        if: env.READY == 'true'
+        run: |
+          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          xcodegen generate
+      - name: Archive and upload
+        if: env.READY == 'true'
+        run: ci/testflight.sh
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

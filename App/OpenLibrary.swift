@@ -1,0 +1,73 @@
+import Foundation
+import UIKit
+
+struct FoundBook: Identifiable, Hashable {
+    var id: String
+    var title: String
+    var author: String
+    var pages: Int
+    var year: Int?
+    var coverID: Int?
+
+    var coverURL: URL? {
+        coverID.flatMap { URL(string: "https://covers.openlibrary.org/b/id/\($0)-M.jpg") }
+    }
+}
+
+/// Book details from Open Library, a free catalogue that needs no account.
+enum OpenLibrary {
+    private struct Reply: Decodable { var docs: [Doc] }
+    private struct Doc: Decodable {
+        var key: String
+        var title: String?
+        var author_name: [String]?
+        var number_of_pages_median: Int?
+        var first_publish_year: Int?
+        var cover_i: Int?
+    }
+
+    static func search(_ text: String) async throws -> [FoundBook] {
+        var parts = URLComponents(string: "https://openlibrary.org/search.json")!
+        parts.queryItems = [
+            URLQueryItem(name: "q", value: text),
+            URLQueryItem(name: "limit", value: "20"),
+            URLQueryItem(name: "fields", value: "key,title,author_name,number_of_pages_median,first_publish_year,cover_i"),
+        ]
+        let (data, response) = try await URLSession.shared.data(from: parts.url!)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try decode(data)
+    }
+
+    static func decode(_ data: Data) throws -> [FoundBook] {
+        try JSONDecoder().decode(Reply.self, from: data).docs.map {
+            FoundBook(id: $0.key, title: $0.title ?? "Untitled", author: $0.author_name?.first ?? "",
+                      pages: $0.number_of_pages_median ?? 0, year: $0.first_publish_year, coverID: $0.cover_i)
+        }
+    }
+
+    static func cover(for book: FoundBook) async -> Data? {
+        guard let url = book.coverURL, let (data, _) = try? await URLSession.shared.data(from: url),
+              UIImage(data: data) != nil else { return nil }
+        return data
+    }
+
+    /// The palette colour closest to the cover's most vivid tones.
+    static func color(of data: Data) -> CoverColor? {
+        guard let image = UIImage(data: data)?.cgImage else { return nil }
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let drawn = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var sum = (0.0, 0.0, 0.0), weight = 0.0
+        for i in stride(from: 0, to: side * side * 4, by: 4) {
+            let r = Double(drawn[i]) / 255, g = Double(drawn[i + 1]) / 255, b = Double(drawn[i + 2]) / 255
+            let vivid = max(r, g, b) - min(r, g, b)
+            let w = vivid * vivid + 0.001
+            sum.0 += r * w; sum.1 += g * w; sum.2 += b * w; weight += w
+        }
+        return CoverColor.nearest(red: sum.0 / weight, green: sum.1 / weight, blue: sum.2 / weight)
+    }
+}

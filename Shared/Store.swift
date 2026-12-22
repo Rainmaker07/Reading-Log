@@ -1,0 +1,90 @@
+import Foundation
+import SwiftData
+import WidgetKit
+
+enum AppGroup {
+    static let id = "group.com.rainmaker07.readinglog"
+    static let defaults = UserDefaults(suiteName: id) ?? .standard
+}
+
+/// Sample data for screenshots and tests, never written to disk.
+enum Demo {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+}
+
+enum Store {
+    static let container: ModelContainer = {
+        let schema = Schema([Book.self, ReadingEntry.self])
+        let config: ModelConfiguration
+        if Demo.isOn {
+            config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        } else if let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.id) {
+            config = ModelConfiguration(schema: schema, url: folder.appending(path: "ReadingLog.store"), cloudKitDatabase: .none)
+        } else {
+            config = ModelConfiguration(schema: schema, cloudKitDatabase: .none)
+        }
+        do { return try ModelContainer(for: schema, configurations: config) }
+        catch { fatalError("The reading log could not be opened: \(error)") }
+    }()
+
+    /// The book quick-add buttons apply to.
+    @MainActor
+    static func currentBook(in context: ModelContext, settings: ReadingSettings) -> Book? {
+        let reading = BookStatus.reading.rawValue
+        let books = (try? context.fetch(FetchDescriptor<Book>(
+            predicate: #Predicate<Book> { $0.statusRaw == reading },
+            sortBy: [SortDescriptor(\.addedAt, order: .reverse)]))) ?? []
+        return books.first { $0.id == settings.currentBookID } ?? books.first
+    }
+}
+
+/// Every change to the log goes through here, so pages, book progress and
+/// widgets always agree.
+@MainActor
+enum ReadingActions {
+    @discardableResult
+    static func log(in context: ModelContext, settings: SettingsStore, book: Book?, pages: Int, seconds: Int,
+                    note: String = "", date: Date = Date()) -> ReadingEntry? {
+        var pages = max(0, pages)
+        if let book, book.totalPages > 0 { pages = min(pages, book.pagesLeft) }
+        guard pages > 0 || seconds > 0 || !note.isEmpty else { return nil }
+        let entry = ReadingEntry(date: date, pages: pages, seconds: max(0, seconds), note: note, book: book)
+        context.insert(entry)
+        if let book {
+            book.currentPage += pages
+            if pages > 0, book.totalPages > 0, book.currentPage >= book.totalPages {
+                book.status = .finished
+                book.finishedAt = date
+                entry.finishedBook = true
+            }
+        }
+        settings.value.dayCompanions[Stats.dayKey(date, .current)] = settings.value.companion.rawValue
+        save(context)
+        return entry
+    }
+
+    static func delete(_ entry: ReadingEntry, in context: ModelContext) {
+        if let book = entry.book {
+            book.currentPage = max(0, book.currentPage - entry.pages)
+            if entry.finishedBook {
+                book.status = .reading
+                book.finishedAt = nil
+            }
+        }
+        context.delete(entry)
+        save(context)
+    }
+
+    static func undoLast(in context: ModelContext, today: Date = Date()) {
+        let start = Calendar.current.startOfDay(for: today)
+        var latest = FetchDescriptor<ReadingEntry>(predicate: #Predicate<ReadingEntry> { $0.date >= start },
+                                                   sortBy: [SortDescriptor(\.date, order: .reverse)])
+        latest.fetchLimit = 1
+        if let entry = try? context.fetch(latest).first { delete(entry, in: context) }
+    }
+
+    static func save(_ context: ModelContext) {
+        do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
