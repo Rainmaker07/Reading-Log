@@ -12,6 +12,7 @@ struct ReadingLogApp: App {
             RootView()
                 .environmentObject(SettingsStore.shared)
                 .environmentObject(SessionManager.shared)
+                .preferredColorScheme(Demo.isDark ? .dark : nil)
         }
         .modelContainer(Store.container)
     }

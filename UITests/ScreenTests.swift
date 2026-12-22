@@ -5,9 +5,9 @@ import XCTest
 final class ScreenTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ companion: String = "cat") -> XCUIApplication {
+    private func launch(_ companion: String = "cat", dark: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-companion", companion]
+        app.launchArguments = ["-demo", "-companion", companion] + (dark ? ["-dark"] : [])
         app.launch()
         return app
     }
@@ -17,6 +17,21 @@ final class ScreenTests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// Average brightness of a strip of background halfway down the screen.
+    private func brightnessAtLeftEdge() -> Double {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+              let strip = image.cropping(to: CGRect(x: 2, y: image.height / 2, width: 8, height: 8)) else { return 1 }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let drawn = pixel.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        return drawn ? Double(Int(pixel[0]) + Int(pixel[1]) + Int(pixel[2])) / 765 : 1
     }
 
     private func total(_ app: XCUIApplication) -> String { app.staticTexts["total"].label }
@@ -81,14 +96,13 @@ final class ScreenTests: XCTestCase {
     }
 
     func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        let app = launch()
+        let app = launch(dark: true)
         XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
         for tab in ["Goals", "Journey", "Library"] {
             app.tabBars.buttons[tab].tap()
             XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
             snap("30-dark-\(tab.lowercased())")
+            XCTAssertLessThan(brightnessAtLeftEdge(), 0.3, "\(tab) is not dark")
         }
     }
 

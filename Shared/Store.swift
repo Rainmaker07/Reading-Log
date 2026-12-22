@@ -10,6 +10,7 @@ enum AppGroup {
 /// Sample data for screenshots and tests, never written to disk.
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
+    static let isDark = isOn && ProcessInfo.processInfo.arguments.contains("-dark")
 }
 
 enum Store {
