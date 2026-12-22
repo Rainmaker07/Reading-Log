@@ -27,7 +27,7 @@ targets:
     entitlements:
       path: App/ReadingLog.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.rainmaker07.readinglog]
+        com.apple.security.application-groups: [group.com.rainmaker07.readinglog.shared]
     info:
       path: App/Info.plist
       properties:
@@ -54,7 +54,7 @@ targets:
     entitlements:
       path: Widgets/ReadingLogWidgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.com.rainmaker07.readinglog]
+        com.apple.security.application-groups: [group.com.rainmaker07.readinglog.shared]
     info:
       path: Widgets/Info.plist
       properties:

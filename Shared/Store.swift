@@ -3,7 +3,7 @@ import SwiftData
 import WidgetKit
 
 enum AppGroup {
-    static let id = "group.com.rainmaker07.readinglog"
+    static let id = "group.com.rainmaker07.readinglog.shared"
     static let defaults = UserDefaults(suiteName: id) ?? .standard
 }
 
