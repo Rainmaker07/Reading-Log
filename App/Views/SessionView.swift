@@ -21,7 +21,7 @@ struct SessionView: View {
         guard let book else { return stats.layers(on: now) }
         let pages = book.isAudio ? 0 : Int(elapsed / 3600 * (stats.pagesPerHour() ?? 40))
         var preview = stats
-        preview.entries.append(EntryInfo(date: now, pages: pages, seconds: Int(elapsed), bookID: book.id, color: book.color, isAudio: book.isAudio))
+        preview.add(EntryInfo(date: now, pages: pages, seconds: Int(elapsed), bookID: book.id, color: book.color, isAudio: book.isAudio))
         return preview.layers(on: now)
     }
 
@@ -107,7 +107,7 @@ struct SessionView: View {
             return "About \(place.hoursMinutes) of \(book.audioLength.hoursMinutes) at \(book.speed.formatted())×"
         }
         guard let speed = stats.pagesPerHour(), elapsed >= 60 else { return "Enjoy your book" }
-        return "About \(Int(elapsed / 3600 * speed)) pages at your usual speed"
+        return "About \(Int(elapsed / 3600 * speed).of("page")) at your usual speed"
     }
 
     private func finish() {

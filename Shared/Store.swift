@@ -68,7 +68,9 @@ enum ReadingActions {
                 entry.finishedBook = true
             }
         }
-        settings.value.dayCompanions[Stats.dayKey(date, .current)] = settings.value.companion.rawValue
+        // A day keeps the picture it was first filled with, even if more is added later.
+        let day = Stats.dayKey(date, .current)
+        if settings.value.dayCompanions[day] == nil { settings.value.dayCompanions[day] = settings.value.companion.rawValue }
         save(context)
         return entry
     }
@@ -86,10 +88,17 @@ enum ReadingActions {
         save(context)
     }
 
+    /// Removes a book but keeps what was logged for it, in the book's colour.
+    static func delete(_ book: Book, in context: ModelContext) {
+        for entry in book.entries { entry.colorRaw = book.colorRaw }
+        context.delete(book)
+        save(context)
+    }
+
     static func undoLast(in context: ModelContext, today: Date = Date()) {
         let start = Calendar.current.startOfDay(for: today)
         var latest = FetchDescriptor<ReadingEntry>(predicate: #Predicate<ReadingEntry> { $0.date >= start },
-                                                   sortBy: [SortDescriptor(\.date, order: .reverse)])
+                                                   sortBy: [SortDescriptor(\.addedAt, order: .reverse), SortDescriptor(\.date, order: .reverse)])
         latest.fetchLimit = 1
         if let entry = try? context.fetch(latest).first { delete(entry, in: context) }
     }

@@ -19,8 +19,8 @@ struct LibraryView: View {
                         }
                     }
                     ForEach(BookStatus.allCases) { status in
-                        let shelf = books.filter { $0.status == status }
-                        if !shelf.isEmpty { row(status.title, shelf) }
+                        let onShelf = shelf(status)
+                        if !onShelf.isEmpty { row(status.title, onShelf) }
                     }
                     Card { CompanionGrid() }.padding(.horizontal, 16)
                 }
@@ -32,6 +32,12 @@ struct LibraryView: View {
             .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) } }
             .sheet(item: $editing) { BookEditor(book: $0) }
         }
+    }
+
+    private func shelf(_ status: BookStatus) -> [Book] {
+        let found = books.filter { $0.status == status }
+        guard status == .finished else { return found }
+        return found.sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) }
     }
 
     private func row(_ title: String, _ shelf: [Book]) -> some View {

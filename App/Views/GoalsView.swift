@@ -61,8 +61,8 @@ struct GoalsView: View {
         let late = calendar.startOfDay(for: target) < calendar.startOfDay(for: now)
         let need = Stats.pagesPerDay(left: book.pagesLeft, until: target, today: now, calendar: calendar)
         let daily = book.isAudio
-            ? "\(Stats.pagesPerDay(left: book.minutesLeft, until: target, today: now, calendar: calendar)) minutes of listening a day"
-            : "\(need) pages a day"
+            ? Stats.pagesPerDay(left: book.minutesLeft, until: target, today: now, calendar: calendar).of("minute") + " of listening a day"
+            : need.of("page") + " a day"
         return Card {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Finish \(book.title) by \(target.formatted(.dateTime.day().month(.wide)))").font(.headline)
@@ -83,7 +83,7 @@ struct GoalsView: View {
                     Text("Every day").font(.headline)
                     Text("\(settings.value.dailyGoal) \(settings.value.unit.title.lowercased())")
                         .font(.system(size: 30, weight: .heavy, design: .rounded))
-                    Text("\(stats.streak(today: now)) days in a row, best \(stats.longestStreak(today: now))")
+                    Text("\(stats.streak(today: now).of("day")) in a row, best \(stats.longestStreak(today: now))")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -142,7 +142,7 @@ struct GoalEditor: View {
                     }
                 }
                 Section("This year") {
-                    Stepper("\(settings.value.yearGoal) books", value: $settings.value.yearGoal, in: 1...200)
+                    Stepper(settings.value.yearGoal.of("book"), value: $settings.value.yearGoal, in: 1...200)
                 }
                 Section {
                     HStack {
@@ -170,7 +170,6 @@ struct GoalEditor: View {
             .navigationTitle("Edit goals")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
-            .onDisappear { WidgetRefresh.now() }
         }
     }
 

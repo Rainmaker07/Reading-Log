@@ -9,8 +9,11 @@ struct FoundBook: Identifiable, Hashable {
     var year: Int?
     var coverID: Int?
 
-    var coverURL: URL? {
-        coverID.flatMap { URL(string: "https://covers.openlibrary.org/b/id/\($0)-M.jpg") }
+    var coverURL: URL? { cover("M") }
+    var largeCoverURL: URL? { cover("L") }
+
+    private func cover(_ size: String) -> URL? {
+        coverID.flatMap { URL(string: "https://covers.openlibrary.org/b/id/\($0)-\(size).jpg") }
     }
 }
 
@@ -24,6 +27,20 @@ enum OpenLibrary {
         var number_of_pages_median: Int?
         var first_publish_year: Int?
         var cover_i: Int?
+    }
+
+    /// The bare ISBN if the text is one, with or without dashes.
+    static func isbn(_ text: String) -> String? {
+        let bare = text.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        let digits = bare.hasSuffix("X") ? bare.dropLast() : bare[...]
+        guard digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        if bare.count == 13, digits.count == 13, isBookBarcode(bare) { return bare }
+        return bare.count == 10 ? bare : nil
+    }
+
+    /// Book barcodes start with 978 or 979. Others on a cover are prices or shop codes.
+    static func isBookBarcode(_ code: String) -> Bool {
+        code.count == 13 && (code.hasPrefix("978") || code.hasPrefix("979"))
     }
 
     static func search(_ text: String) async throws -> [FoundBook] {
@@ -46,8 +63,8 @@ enum OpenLibrary {
     }
 
     static func cover(for book: FoundBook) async -> Data? {
-        guard let url = book.coverURL, let (data, _) = try? await URLSession.shared.data(from: url),
-              UIImage(data: data) != nil else { return nil }
+        guard let url = book.largeCoverURL, let (data, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil else { return nil }
         return data
     }
 
@@ -55,8 +72,7 @@ enum OpenLibrary {
     static func color(of data: Data) -> CoverColor? {
         guard let image = UIImage(data: data)?.cgImage else { return nil }
         let side = 16
-        var pixels = [UInt8](repeating: 0, count: side * side * 4)
-        guard let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))

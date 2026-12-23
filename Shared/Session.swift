@@ -44,6 +44,9 @@ extension TimeInterval {
 }
 
 extension Int {
+    /// "1 page", "2 pages".
+    func of(_ noun: String) -> String { "\(self) \(noun)\(self == 1 ? "" : "s")" }
+
     /// Seconds as "3h 25m".
     var hoursMinutes: String {
         self >= 3600 ? "\(self / 3600)h \(self / 60 % 60)m" : "\(self / 60)m"

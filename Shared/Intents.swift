@@ -30,7 +30,7 @@ struct ToggleSessionIntent: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         #if !WIDGET
-        SessionManager.shared.toggle()
+        await SessionManager.shared.toggleAndWait()
         #endif
         return .result()
     }

@@ -1,11 +1,13 @@
 import SwiftUI
 import SwiftData
+import AVFoundation
 import VisionKit
 
 struct BookSearchView: View {
     var isSheet = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Query(sort: \Book.title) private var books: [Book]
     @State private var text = ""
     @State private var results: [FoundBook] = []
@@ -13,6 +15,7 @@ struct BookSearchView: View {
     @State private var draft: BookDraft?
     @State private var editing: Book?
     @State private var showScanner = false
+    @State private var cameraDenied = false
 
     private enum Phase { case idle, loading, done, failed }
 
@@ -25,7 +28,7 @@ struct BookSearchView: View {
             if text.isEmpty {
                 Section {
                     if DataScannerViewController.isSupported {
-                        Button("Scan a barcode", systemImage: "barcode.viewfinder") { showScanner = true }
+                        Button("Scan a barcode", systemImage: "barcode.viewfinder") { Task { await scan() } }
                     }
                     Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft() }
                 } footer: { Text("Book details come from Open Library.") }
@@ -72,8 +75,20 @@ struct BookSearchView: View {
         .sheet(item: $draft) { draft in BookEditor(draft: draft) { if isSheet { dismiss() } } }
         .sheet(item: $editing) { BookEditor(book: $0) }
         .sheet(isPresented: $showScanner) {
-            BarcodeScanner { code in showScanner = false; text = code }.ignoresSafeArea()
+            NavigationStack {
+                BarcodeScanner { code in showScanner = false; text = code }
+                    .ignoresSafeArea()
+                    .navigationTitle("Scan the barcode")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showScanner = false } }
+                    }
+            }
         }
+        .alert("The camera is off for Reading Log", isPresented: $cameraDenied) {
+            Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Allow the camera in Settings to scan barcodes.") }
     }
 
     private func line(_ title: String, _ author: String, _ year: Int?, @ViewBuilder cover: () -> some View) -> some View {
@@ -87,15 +102,19 @@ struct BookSearchView: View {
         }
     }
 
+    /// Asks for the camera first, as the scanner shows only black without it.
+    private func scan() async {
+        if await AVCaptureDevice.requestAccess(for: .video) { showScanner = true } else { cameraDenied = true }
+    }
+
     private func search() async {
         let query = text.trimmingCharacters(in: .whitespaces)
         guard query.count >= 3 else { results = []; state = .idle; return }
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
         state = .loading
-        let isbn = query.filter(\.isNumber).count >= 10 && query.allSatisfy { $0.isNumber || $0 == "-" || $0 == "X" }
         do {
-            let found = try await OpenLibrary.search(isbn ? "isbn:" + query.replacingOccurrences(of: "-", with: "") : query)
+            let found = try await OpenLibrary.search(OpenLibrary.isbn(query).map { "isbn:" + $0 } ?? query)
             guard !Task.isCancelled else { return }
             results = found
             state = .done
@@ -113,7 +132,7 @@ struct BarcodeScanner: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onFound) }
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8])], isHighlightingEnabled: true)
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13])], isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
         return scanner
     }
@@ -129,7 +148,7 @@ struct BarcodeScanner: UIViewControllerRepresentable {
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             for case .barcode(let code) in addedItems {
-                guard !done, let value = code.payloadStringValue else { continue }
+                guard !done, let value = code.payloadStringValue, OpenLibrary.isBookBarcode(value) else { continue }
                 done = true
                 dataScanner.stopScanning()
                 onFound(value)

@@ -13,7 +13,7 @@ struct TodayView: View {
 
     @State private var today = Date()
     @State private var showGallery = false
-    @State private var showLog = false
+    @State private var logging: Book?
     @State private var showAdd = false
     @State private var finished: Book?
     @State private var justFinished: Book?
@@ -63,12 +63,10 @@ struct TodayView: View {
         .sensoryFeedback(.success, trigger: total >= settings.value.dailyGoal) { _, now in now }
         .sheet(isPresented: $showGallery) { CompanionGallery() }
         .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) } }
-        .sheet(isPresented: $showLog, onDismiss: { finished = justFinished; justFinished = nil }) {
-            if let current { LogSheet(book: current, seconds: nil) { justFinished = $0 } }
+        .sheet(item: $logging, onDismiss: { finished = justFinished; justFinished = nil }) { book in
+            LogSheet(book: book, seconds: nil) { justFinished = $0 }
         }
         .finishedAlert($finished)
-        // The quick log widget shows different buttons for audiobooks.
-        .onChange(of: settings.value.currentBookID) { WidgetRefresh.now() }
         .onChange(of: scenePhase) { if scenePhase == .active { today = Date() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
     }
@@ -172,7 +170,7 @@ struct TodayView: View {
         Group {
             if let current {
                 HStack(spacing: 14) {
-                    Button { showLog = true } label: {
+                    Button { logging = current } label: {
                         HStack(spacing: 14) {
                             CoverView(book: current, width: 42)
                             VStack(alignment: .leading, spacing: 3) {

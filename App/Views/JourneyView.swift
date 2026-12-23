@@ -150,6 +150,7 @@ struct JourneyView: View {
 
     private var stackCard: some View {
         let done = books.filter { b in b.status == .finished && b.finishedAt.map { calendar.isDate($0, equalTo: Date(), toGranularity: .year) } == true }
+            .sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) }
         let thickness = done.map { 0.3 + Double($0.stackPages) * 0.005 }
         let height = thickness.reduce(0, +)
         let next = StackMilestone.all.first { $0.height > height } ?? StackMilestone.all[StackMilestone.all.count - 1]
@@ -164,7 +165,7 @@ struct JourneyView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 18)
             VStack(spacing: 0) {
-                ForEach(Array(done.suffix(16).enumerated()), id: \.offset) { i, book in
+                ForEach(Array(done.prefix(16).enumerated()), id: \.offset) { i, book in
                     RoundedRectangle(cornerRadius: 2).fill(book.color.color)
                         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.3)).frame(height: 2) }
                         .frame(width: 92 + CGFloat((i * 13) % 5) * 6, height: min(16, max(6, CGFloat(book.stackPages) / 45)))
@@ -240,7 +241,7 @@ struct DayDetail: View {
 
     private func summary(_ e: ReadingEntry) -> String {
         var parts = [e.date.formatted(date: .omitted, time: .shortened)]
-        if e.pages > 0 { parts.append("\(e.pages) pages") }
+        if e.pages > 0 { parts.append(e.pages.of("page")) }
         if e.seconds >= 60 { parts.append("\(e.seconds / 60) min\(e.isAudio ? " listened" : "")") }
         return parts.joined(separator: ", ")
     }

@@ -8,12 +8,15 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  test:
-    name: Build and test
+  ios:
+    # One job, because Mac runners are scarce and a second job queues again.
+    name: Build, test and upload
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
+    env:
+      READY: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Generate the Xcode project
         run: |
           xcodebuild -version
@@ -21,32 +24,18 @@ jobs:
           xcodegen generate
       - name: Build and test
         run: ci/test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: results
+          overwrite: true
           path: |
             build/screenshots
             build/log.txt
-  testflight:
-    name: TestFlight
-    needs: test
-    runs-on: macos-26
-    timeout-minutes: 40
-    env:
-      READY: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
-    steps:
       - name: Check for signing secrets
         if: env.READY != 'true'
         run: echo "::warning::TestFlight upload skipped. Add ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID as repository secrets."
-      - uses: actions/checkout@v4
-        if: env.READY == 'true'
-      - name: Generate the Xcode project
-        if: env.READY == 'true'
-        run: |
-          command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
-          xcodegen generate
-      - name: Archive and upload
+      - name: Archive and upload to TestFlight
         if: env.READY == 'true'
         run: ci/testflight.sh
         env:

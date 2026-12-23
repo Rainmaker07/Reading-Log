@@ -75,6 +75,29 @@ final class StatsTests: XCTestCase {
         XCTAssertEqual(Stats.pace(finished: 13, goal: 24, today: day(9), calendar: calendar), 3)
     }
 
+    func testWidgetDayEndsAtTheNextMidnight() {
+        for hour in [0, 12, 21, 22, 23] {
+            XCTAssertEqual(Stats.nextDay(after: day(9, hour: hour), calendar), day(10, hour: 0), "at \(hour):00")
+        }
+    }
+
+    func testStreakAcrossAClockChange() {
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        // Clocks go forward on 8 March 2026.
+        let entries = (6...10).map { d in
+            EntryInfo(date: calendar.date(from: DateComponents(year: 2026, month: 3, day: d, hour: 21))!, pages: 5, seconds: 0, color: .teal)
+        }
+        let s = stats(entries)
+        XCTAssertEqual(s.streak(today: entries[4].date), 5)
+        XCTAssertEqual(s.longestStreak(today: entries[4].date), 5)
+    }
+
+    func testRunningSessionAddsToTheDay() {
+        var s = stats([entry(9, 10)])
+        s.add(entry(9, 5))
+        XCTAssertEqual(s.total(on: day(9)), 15)
+    }
+
     func testReadingSpeed() {
         XCTAssertEqual(try XCTUnwrap(stats([entry(9, 20, seconds: 1800), entry(9, 99)]).pagesPerHour()), 40, accuracy: 0.01)
         XCTAssertNil(stats([entry(9, 99)]).pagesPerHour())
@@ -125,6 +148,14 @@ final class ArtTests: XCTestCase {
 }
 
 final class CatalogueTests: XCTestCase {
+    func testRecognisesISBNs() {
+        XCTAssertEqual(OpenLibrary.isbn("978-0-14-143958-7"), "9780141439587")
+        XCTAssertEqual(OpenLibrary.isbn("0-8044-2957-x"), "080442957X")
+        XCTAssertNil(OpenLibrary.isbn("5012345678900"))
+        XCTAssertNil(OpenLibrary.isbn("Emma"))
+        XCTAssertNil(OpenLibrary.isbn("1984"))
+    }
+
     func testDecodesOpenLibrary() throws {
         let json = #"{"docs":[{"key":"/works/1","title":"Emma","author_name":["Jane Austen"],"number_of_pages_median":474,"cover_i":7},{"key":"/works/2"}]}"#
         let books = try OpenLibrary.decode(Data(json.utf8))
@@ -204,11 +235,107 @@ final class ActionTests: XCTestCase {
         XCTAssertEqual(b.audioPosition, 3000)
     }
 
-    func testDeletingABookKeepsItsEntries() throws {
+    func testDeletingABookKeepsItsEntriesAndColour() throws {
         let b = book(0)
         ReadingActions.log(in: context, settings: .shared, book: b, pages: 5, seconds: 0)
-        context.delete(b)
-        try context.save()
-        XCTAssertEqual(try context.fetch(FetchDescriptor<ReadingEntry>()).first?.pages, 5)
+        b.color = .plum
+        ReadingActions.delete(b, in: context)
+        let entry = try XCTUnwrap(context.fetch(FetchDescriptor<ReadingEntry>()).first)
+        XCTAssertEqual(entry.pages, 5)
+        XCTAssertEqual(entry.info.color, .plum)
+    }
+
+    func testUndoRemovesWhatWasLoggedLastEvenIfBackdated() throws {
+        let b = book(0)
+        let start = Calendar.current.startOfDay(for: Date())
+        ReadingActions.log(in: context, settings: .shared, book: b, pages: 5, seconds: 0, date: start.addingTimeInterval(2))
+        ReadingActions.log(in: context, settings: .shared, book: b, pages: 7, seconds: 0, date: start.addingTimeInterval(1))
+        ReadingActions.undoLast(in: context)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ReadingEntry>()).map(\.pages), [5])
+    }
+
+    func testBackdatingKeepsThatDaysPicture() {
+        let settings = SettingsStore.shared
+        let before = settings.value
+        defer { settings.value = before }
+        let past = Date(timeIntervalSince1970: 1_000_000_000)
+        let key = Stats.dayKey(past, .current)
+        settings.value.dayCompanions[key] = Companion.owl.rawValue
+        settings.value.companion = .cat
+        ReadingActions.log(in: context, settings: settings, book: book(0), pages: 5, seconds: 0, date: past)
+        XCTAssertEqual(settings.value.dayCompanions[key], Companion.owl.rawValue)
+    }
+
+    func testHugeTypedNumbersAreKeptSensible() {
+        var draft = BookDraft(title: "Emma")
+        draft.format = .audio
+        draft.hours = .max
+        draft.minutes = .max
+        XCTAssertLessThan(draft.audioLength, 5_000_000)
+        draft.totalPages = .max
+        XCTAssertEqual(draft.pageCount, 20_000)
+    }
+}
+
+/// The log as builds 1 to 5 stored it, before audiobooks.
+enum FirstVersion: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 0, 0)
+    static var models: [any PersistentModel.Type] { [Book.self, ReadingEntry.self] }
+
+    @Model final class Book {
+        var id: UUID = UUID()
+        var title: String = ""
+        var author: String = ""
+        var totalPages: Int = 0
+        var currentPage: Int = 0
+        var colorRaw: Int = 0
+        @Attribute(.externalStorage) var coverData: Data?
+        var isbn: String?
+        var statusRaw: String = "reading"
+        var addedAt: Date = Date()
+        var finishedAt: Date?
+        var targetDate: Date?
+        @Relationship(deleteRule: .nullify, inverse: \FirstVersion.ReadingEntry.book) var entries: [FirstVersion.ReadingEntry] = []
+        init(title: String, page: Int) { self.title = title; totalPages = 100; currentPage = page }
+    }
+
+    @Model final class ReadingEntry {
+        var id: UUID = UUID()
+        var date: Date = Date()
+        var pages: Int = 0
+        var seconds: Int = 0
+        var note: String = ""
+        var colorRaw: Int = 0
+        var finishedBook: Bool = false
+        var book: FirstVersion.Book?
+        init(pages: Int, book: FirstVersion.Book) { self.pages = pages; self.book = book }
+    }
+}
+
+@MainActor
+final class UpgradeTests: XCTestCase {
+    func testAnOlderLogOpensWithEverythingInIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "ReadingLog.store")
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: FirstVersion.self)
+            let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(old)
+            let book = FirstVersion.Book(title: "Emma", page: 40)
+            context.insert(book)
+            context.insert(FirstVersion.ReadingEntry(pages: 12, book: book))
+            try context.save()
+        }
+        let schema = Schema([Book.self, ReadingEntry.self])
+        let new = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+        let context = ModelContext(new)
+        let book = try XCTUnwrap(context.fetch(FetchDescriptor<Book>()).first)
+        XCTAssertEqual(book.title, "Emma")
+        XCTAssertEqual(book.currentPage, 40)
+        XCTAssertEqual(book.format, .print)
+        XCTAssertEqual(book.speed, 1)
+        XCTAssertEqual(book.entries.map(\.pages), [12])
+        XCTAssertEqual(book.entries.first?.isAudio, false)
     }
 }

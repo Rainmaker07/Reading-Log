@@ -13,6 +13,7 @@ final class SessionManager: ObservableObject {
         if !Demo.isOn, let data = AppGroup.defaults.data(forKey: Self.key) {
             state = try? JSONDecoder().decode(SessionState.self, from: data)
         }
+        if state == nil { endActivities() }
     }
 
     func start(_ book: Book) {
@@ -20,19 +21,27 @@ final class SessionManager: ObservableObject {
         let new = SessionState(bookID: book.id, title: book.title, author: book.author,
                                colorRaw: book.colorRaw, runningSince: Date(), isAudio: book.isAudio)
         state = new
+        endActivities()
         guard !Demo.isOn, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: ReadingAttributes(),
                                   content: ActivityContent(state: new, staleDate: nil))
     }
 
     func toggle() {
-        guard var next = state else { return }
-        next.toggle(at: Date())
-        state = next
-        Task {
-            for activity in Activity<ReadingAttributes>.activities {
-                await activity.update(ActivityContent(state: next, staleDate: nil))
-            }
+        state?.toggle(at: Date())
+        Task { await updateActivities() }
+    }
+
+    func toggleAndWait() async {
+        state?.toggle(at: Date())
+        await updateActivities()
+    }
+
+    private func updateActivities() async {
+        for activity in Activity<ReadingAttributes>.activities {
+            // Read the state each time, so quick taps always end on the latest one.
+            guard let state else { return }
+            await activity.update(ActivityContent(state: state, staleDate: nil))
         }
     }
 
@@ -40,11 +49,13 @@ final class SessionManager: ObservableObject {
 
     func end() {
         state = nil
-        Task {
-            for activity in Activity<ReadingAttributes>.activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
-        }
+        endActivities()
+    }
+
+    private func endActivities() {
+        let old = Activity<ReadingAttributes>.activities
+        guard !old.isEmpty else { return }
+        Task { for activity in old { await activity.end(nil, dismissalPolicy: .immediate) } }
     }
 
     private func save() {
@@ -57,6 +68,8 @@ final class SessionManager: ObservableObject {
 enum QuickLog {
     @discardableResult
     static func add(_ amount: Int) -> ReadingEntry? {
+        // Shortcuts can pass any number.
+        guard (1...1440).contains(amount) else { return nil }
         let settings = SettingsStore.shared
         let context = Store.container.mainContext
         let book = Store.currentBook(in: context, settings: settings.value)

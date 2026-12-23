@@ -82,6 +82,8 @@ final class Book {
 final class ReadingEntry {
     var id: UUID = UUID()
     var date: Date = Date()
+    /// When it was logged, which is later than `date` for a backdated entry.
+    var addedAt: Date = Date.distantPast
     var pages: Int = 0
     var seconds: Int = 0
     var note: String = ""
@@ -94,6 +96,7 @@ final class ReadingEntry {
 
     init(date: Date, pages: Int, seconds: Int, note: String = "", book: Book?) {
         self.date = date
+        self.addedAt = Date()
         self.pages = pages
         self.seconds = seconds
         self.note = note

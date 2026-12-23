@@ -45,9 +45,8 @@ struct LogProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<LogEntry>) -> Void) {
         Task { @MainActor in
             let now = Self.load()
-            let midnight = Calendar.current.startOfDay(for: now.date.addingTimeInterval(86_400 + 7_200))
             var tomorrow = now
-            tomorrow.date = Calendar.current.startOfDay(for: midnight)
+            tomorrow.date = Stats.nextDay(after: now.date, .current)
             completion(Timeline(entries: [now, tomorrow], policy: .after(tomorrow.date.addingTimeInterval(60))))
         }
     }
@@ -157,7 +156,7 @@ struct WeekWidget: Widget {
                 HStack {
                     Text("Last 7 days")
                     Spacer()
-                    Label("\(stats.streak(today: entry.date)) days", systemImage: "flame.fill").foregroundStyle(Color.accentColor)
+                    Label(stats.streak(today: entry.date).of("day"), systemImage: "flame.fill").foregroundStyle(Color.accentColor)
                 }
                 .font(.headline)
                 HStack(spacing: 4) {

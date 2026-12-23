@@ -27,9 +27,23 @@ struct FillLayer: Identifiable, Equatable {
 
 /// Pure calculations, kept away from storage so they can be tested.
 struct Stats {
-    var entries: [EntryInfo]
-    var settings: ReadingSettings
-    var calendar: Calendar = .current
+    let settings: ReadingSettings
+    let calendar: Calendar
+    /// Entries by the start of their day, oldest first.
+    private var byDay: [Date: [EntryInfo]]
+
+    init(entries: [EntryInfo], settings: ReadingSettings, calendar: Calendar = .current) {
+        self.settings = settings
+        self.calendar = calendar
+        byDay = Dictionary(grouping: entries.sorted { $0.date < $1.date }) { calendar.startOfDay(for: $0.date) }
+    }
+
+    /// Adds an entry later than any other that day, such as a session still running.
+    mutating func add(_ entry: EntryInfo) {
+        byDay[calendar.startOfDay(for: entry.date), default: []].append(entry)
+    }
+
+    var entries: [EntryInfo] { byDay.values.flatMap { $0 } }
 
     static func dayKey(_ date: Date, _ calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -37,7 +51,7 @@ struct Stats {
     }
 
     func entries(on day: Date) -> [EntryInfo] {
-        entries.filter { calendar.isDate($0.date, inSameDayAs: day) }.sorted { $0.date < $1.date }
+        byDay[calendar.startOfDay(for: day)] ?? []
     }
 
     func total(on day: Date) -> Int {
@@ -54,7 +68,8 @@ struct Stats {
         for e in entries(on: day) {
             let amount = e.amount(settings)
             guard amount > 0 else { continue }
-            let key = e.bookID?.uuidString ?? "none"
+            // Entries of deleted books keep their own colours.
+            let key = e.bookID?.uuidString ?? "none\(e.color.rawValue)"
             if sums[key] == nil { order.append(key) }
             sums[key] = ((sums[key]?.0 ?? 0) + amount, e.color)
         }
@@ -66,8 +81,8 @@ struct Stats {
         }
     }
 
-    private var readDays: Set<String> {
-        Set(entries.filter { $0.pages > 0 || $0.seconds > 0 }.map { Self.dayKey($0.date, calendar) })
+    private var readDays: Set<Date> {
+        Set(byDay.filter { $0.value.contains { $0.pages > 0 || $0.seconds > 0 } }.keys)
     }
 
     func isRestDay(_ day: Date) -> Bool {
@@ -78,14 +93,13 @@ struct Stats {
     /// Days read in a row. Planned rest days neither count nor break it, and
     /// today only counts once you have read.
     func streak(today: Date) -> Int {
-        guard let first = entries.map(\.date).min() else { return 0 }
         let read = readDays
-        let start = calendar.startOfDay(for: first)
+        guard let start = read.min() else { return 0 }
         var day = calendar.startOfDay(for: today)
         var count = 0
-        if !read.contains(Self.dayKey(day, calendar)) { day = previous(day) }
+        if !read.contains(day) { day = previous(day) }
         while day >= start {
-            if read.contains(Self.dayKey(day, calendar)) { count += 1 }
+            if read.contains(day) { count += 1 }
             else if !isRestDay(day) { break }
             day = previous(day)
         }
@@ -93,21 +107,26 @@ struct Stats {
     }
 
     func longestStreak(today: Date) -> Int {
-        guard let first = entries.map(\.date).min() else { return 0 }
         let read = readDays
-        var day = calendar.startOfDay(for: first)
+        guard var day = read.min() else { return 0 }
         let end = calendar.startOfDay(for: today)
         var best = 0, run = 0
         while day <= end {
-            if read.contains(Self.dayKey(day, calendar)) { run += 1; best = max(best, run) }
+            if read.contains(day) { run += 1; best = max(best, run) }
             else if !isRestDay(day) { run = 0 }
-            day = calendar.date(byAdding: .day, value: 1, to: day) ?? end.addingTimeInterval(1)
+            day = Self.nextDay(after: day, calendar)
         }
         return best
     }
 
     func fullDays() -> Int {
-        Set(entries.map { calendar.startOfDay(for: $0.date) }).filter { fraction(on: $0) >= 1 }.count
+        byDay.keys.filter { fraction(on: $0) >= 1 }.count
+    }
+
+    /// The midnight that ends the day containing `date`.
+    static func nextDay(after date: Date, _ calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: 1, to: start).map(calendar.startOfDay) ?? start.addingTimeInterval(86_400)
     }
 
     /// Pages an hour, from sessions that recorded both.
@@ -132,6 +151,6 @@ struct Stats {
     }
 
     private func previous(_ day: Date) -> Date {
-        calendar.date(byAdding: .day, value: -1, to: day) ?? .distantPast
+        calendar.date(byAdding: .day, value: -1, to: day).map(calendar.startOfDay) ?? .distantPast
     }
 }

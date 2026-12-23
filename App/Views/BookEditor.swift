@@ -53,10 +53,16 @@ struct BookDraft: Identifiable {
         if let date = book.targetDate { target = date }
     }
 
-    var audioLength: Int { (hours ?? 0) * 3600 + (minutes ?? 0) * 60 }
-    var audioPosition: Int { min(audioLength, (placeHours ?? 0) * 3600 + (placeMinutes ?? 0) * 60) }
+    // Typed numbers are kept to a sensible size, since huge ones would overflow.
+    private static func seconds(_ hours: Int?, _ minutes: Int?) -> Int {
+        min(999, max(0, hours ?? 0)) * 3600 + min(999, max(0, minutes ?? 0)) * 60
+    }
+    var pageCount: Int { min(20_000, max(0, totalPages ?? 0)) }
+    var page: Int { min(pageCount, max(0, currentPage ?? 0)) }
+    var audioLength: Int { Self.seconds(hours, minutes) }
+    var audioPosition: Int { min(audioLength, Self.seconds(placeHours, placeMinutes)) }
     var isValid: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty && (format == .audio ? audioLength > 0 : (totalPages ?? 0) > 0)
+        !title.trimmingCharacters(in: .whitespaces).isEmpty && (format == .audio ? audioLength > 0 : pageCount > 0)
     }
 }
 
@@ -71,6 +77,7 @@ struct BookEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: BookDraft
     @State private var confirmDelete = false
+    @State private var pickedColor = false
 
     init(book: Book) {
         self.book = book
@@ -131,7 +138,7 @@ struct BookEditor: View {
                 Section("Colour in your pictures") {
                     HStack {
                         ForEach(CoverColor.allCases) { c in
-                            Button { draft.color = c } label: {
+                            Button { draft.color = c; pickedColor = true } label: {
                                 Circle().fill(c.color).frame(maxWidth: .infinity, minHeight: 32)
                                     .overlay { if draft.color == c { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(c.text) } }
                                     .frame(minHeight: 44)
@@ -158,15 +165,22 @@ struct BookEditor: View {
                 Button("Delete", role: .destructive) { delete() }
             } message: { Text("What you logged stays in your journey.") }
             .task { await loadCover() }
+            .onChange(of: draft.status) { _, new in
+                // Taking a finished book off the shelf means reading it again.
+                guard new == .reading, book?.status == .finished else { return }
+                draft.currentPage = 0
+                draft.placeHours = 0
+                draft.placeMinutes = 0
+            }
         }
     }
 
     private var dailyNeed: String {
         let audio = draft.format == .audio
         let left = audio ? Int((Double(draft.audioLength - draft.audioPosition) / draft.speed / 60).rounded(.up))
-                         : max(0, (draft.totalPages ?? 0) - (draft.currentPage ?? 0))
+                         : draft.pageCount - draft.page
         let need = Stats.pagesPerDay(left: left, until: draft.target, today: Date(), calendar: .current)
-        return "\(need) \(audio ? "minutes" : "pages") a day"
+        return need.of(audio ? "minute" : "page") + " a day"
     }
 
     private func duration(_ title: String, _ hours: Binding<Int?>, _ minutes: Binding<Int?>) -> some View {
@@ -187,7 +201,7 @@ struct BookEditor: View {
     private func loadCover() async {
         guard draft.coverData == nil, let found = draft.found, let data = await OpenLibrary.cover(for: found) else { return }
         draft.coverData = data
-        if let color = OpenLibrary.color(of: data) { draft.color = color }
+        if !pickedColor, let color = OpenLibrary.color(of: data) { draft.color = color }
     }
 
     private func save() {
@@ -196,7 +210,7 @@ struct BookEditor: View {
         let wasFinished = target.status == .finished
         target.title = draft.title.trimmingCharacters(in: .whitespaces)
         target.author = draft.author
-        target.totalPages = draft.totalPages ?? 0
+        target.totalPages = draft.pageCount
         target.color = draft.color
         target.coverData = draft.coverData
         target.format = draft.format
@@ -209,16 +223,29 @@ struct BookEditor: View {
             target.audioPosition = target.audioLength
             if !wasFinished { target.finishedAt = Date() }
         case .reading:
-            target.currentPage = min(max(0, draft.currentPage ?? 0), target.totalPages)
+            target.currentPage = draft.page
             // The fields only hold whole minutes, so leave the exact place alone unless they changed.
             if target.audioPosition / 60 != draft.audioPosition / 60 { target.audioPosition = draft.audioPosition }
             target.finishedAt = nil
+            // Nothing is left to log at the end, so it belongs on the shelf.
+            if target.progress >= 1 {
+                target.status = .finished
+                target.finishedAt = Date()
+            }
         case .wantToRead:
             target.finishedAt = nil
         }
-        target.targetDate = draft.hasTarget && draft.status == .reading ? draft.target : nil
-        if book == nil, draft.status == .reading { settings.value.currentBookID = target.id }
+        target.targetDate = draft.hasTarget && target.status == .reading ? draft.target : nil
+        if book == nil, target.status == .reading { settings.value.currentBookID = target.id }
         ReadingActions.save(context)
+        // Saved before the cover arrived, so let it follow.
+        if book == nil, draft.coverData == nil, let found = draft.found {
+            Task {
+                guard let data = await OpenLibrary.cover(for: found), target.modelContext != nil else { return }
+                target.coverData = data
+                ReadingActions.save(context)
+            }
+        }
         dismiss()
         if book == nil { onAdded() }
     }
@@ -227,7 +254,6 @@ struct BookEditor: View {
         guard let book else { return }
         if session.state?.bookID == book.id { session.end() }
         dismiss()
-        context.delete(book)
-        ReadingActions.save(context)
+        ReadingActions.delete(book, in: context)
     }
 }

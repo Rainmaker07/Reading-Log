@@ -42,9 +42,9 @@ struct LogSheet: View {
                 Section {
                     Stepper("\(book.isAudio ? "Listened" : "Time"): \(minutes) min",
                             value: Binding(get: { minutes }, set: { minutes = $0; timeEdited = true }),
-                            in: 0...1440, step: seconds == nil ? 5 : 1)
+                            in: 0...1440, step: timeStep)
                     if minutes > 0, added > 0, !book.isAudio {
-                        LabeledContent("Pace", value: "\(added * 60 / minutes) pages an hour")
+                        LabeledContent("Pace", value: (added * 60 / minutes).of("page") + " an hour")
                     }
                     DatePicker("When", selection: Binding(get: { date }, set: { date = $0; dateEdited = true }), in: ...Date())
                     TextField("Note or quote", text: $note, axis: .vertical).lineLimit(1...4)
@@ -66,6 +66,9 @@ struct LogSheet: View {
         }
     }
 
+    /// Bigger steps for a timer that was left running, so it is quick to correct.
+    private var timeStep: Int { minutes > 180 ? 15 : seconds == nil ? 5 : 1 }
+
     private var printPlace: some View {
         Section {
             VStack(spacing: 14) {
@@ -73,7 +76,7 @@ struct LogSheet: View {
                     .font(.system(size: 80, weight: .heavy, design: .rounded))
                     .contentTransition(.numericText(value: Double(page)))
                     .accessibilityIdentifier("page")
-                Text("+\(added) pages")
+                Text("+" + added.of("page"))
                     .font(.headline).foregroundStyle(book.color.text)
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .background(book.color.color, in: .capsule)
