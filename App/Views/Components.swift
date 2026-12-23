@@ -6,9 +6,11 @@ struct CoverView: View {
     let color: CoverColor
     var data: Data?
     var width: CGFloat
+    var isAudio = false
 
     init(book: Book, width: CGFloat) {
         title = book.title; author = book.author; color = book.color; data = book.coverData
+        isAudio = book.isAudio
         self.width = width
     }
 
@@ -36,6 +38,15 @@ struct CoverView: View {
         }
         .frame(width: width, height: width * 1.5)
         .clipShape(.rect(cornerRadius: max(3, width * 0.045)))
+        .overlay(alignment: .bottomTrailing) {
+            if isAudio {
+                Image(systemName: "headphones")
+                    .font(.system(size: max(9, width * 0.14), weight: .bold)).foregroundStyle(.white)
+                    .padding(width * 0.05)
+                    .background(.black.opacity(0.6), in: .circle)
+                    .padding(width * 0.04)
+            }
+        }
         .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
         .accessibilityHidden(true)
     }

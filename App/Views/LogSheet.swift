@@ -14,6 +14,9 @@ struct LogSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page: Int
     @State private var minutes: Int
+    /// Place in an audiobook, in seconds.
+    @State private var position: Int
+    @State private var timeEdited = false
     @State private var note = ""
     @State private var date = Date()
     @State private var dateEdited = false
@@ -24,44 +27,30 @@ struct LogSheet: View {
         self.onSave = onSave
         _page = State(initialValue: book.currentPage)
         _minutes = State(initialValue: Int((Double(seconds ?? 0) / 60).rounded()))
+        let heard = Int(Double(seconds ?? 0) * book.speed)
+        _position = State(initialValue: min(max(book.audioLength, book.audioPosition), book.audioPosition + heard))
     }
 
     private var added: Int { max(0, page - book.currentPage) }
-    private var canSave: Bool { added > 0 || minutes > 0 || (seconds ?? 0) > 0 || !note.isEmpty }
+    private var advance: Int { max(0, position - book.audioPosition) }
+    private var canSave: Bool { added > 0 || advance > 0 || minutes > 0 || (seconds ?? 0) > 0 || !note.isEmpty }
 
     var body: some View {
         NavigationStack {
             Form {
+                if book.isAudio { audioPlace } else { printPlace }
                 Section {
-                    VStack(spacing: 14) {
-                        Text(page, format: .number.grouping(.never))
-                            .font(.system(size: 80, weight: .heavy, design: .rounded))
-                            .contentTransition(.numericText(value: Double(page)))
-                            .accessibilityIdentifier("page")
-                        Text("+\(added) pages")
-                            .font(.headline).foregroundStyle(book.color.text)
-                            .padding(.horizontal, 14).padding(.vertical, 6)
-                            .background(book.color.color, in: .capsule)
-                        PageRuler(page: $page, range: book.currentPage...max(book.currentPage, book.totalPages), tint: book.color.color)
-                        HStack {
-                            step(-1, "minus"); Spacer()
-                            Text("of \(book.totalPages)").foregroundStyle(.secondary); Spacer()
-                            step(1, "plus")
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .listRowBackground(Color.clear)
-                Section {
-                    Stepper("Time: \(minutes) min", value: $minutes, in: 0...1440, step: seconds == nil ? 5 : 1)
-                    if minutes > 0, added > 0 {
+                    Stepper("\(book.isAudio ? "Listened" : "Time"): \(minutes) min",
+                            value: Binding(get: { minutes }, set: { minutes = $0; timeEdited = true }),
+                            in: 0...1440, step: seconds == nil ? 5 : 1)
+                    if minutes > 0, added > 0, !book.isAudio {
                         LabeledContent("Pace", value: "\(added * 60 / minutes) pages an hour")
                     }
                     DatePicker("When", selection: Binding(get: { date }, set: { date = $0; dateEdited = true }), in: ...Date())
                     TextField("Note or quote", text: $note, axis: .vertical).lineLimit(1...4)
                 }
             }
-            .navigationTitle("What page are you on?")
+            .navigationTitle(book.isAudio ? "Where are you up to?" : "What page are you on?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
@@ -71,6 +60,73 @@ struct LogSheet: View {
             }
         }
         .presentationDetents([.large])
+        // Logging by hand, the time follows how far you moved.
+        .onChange(of: position) {
+            if seconds == nil, !timeEdited { minutes = Int((Double(advance) / max(0.5, book.speed) / 60).rounded()) }
+        }
+    }
+
+    private var printPlace: some View {
+        Section {
+            VStack(spacing: 14) {
+                Text(page, format: .number.grouping(.never))
+                    .font(.system(size: 80, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText(value: Double(page)))
+                    .accessibilityIdentifier("page")
+                Text("+\(added) pages")
+                    .font(.headline).foregroundStyle(book.color.text)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(book.color.color, in: .capsule)
+                PageRuler(page: $page, range: book.currentPage...max(book.currentPage, book.totalPages), tint: book.color.color)
+                HStack {
+                    step(-1, "minus"); Spacer()
+                    Text("of \(book.totalPages)").foregroundStyle(.secondary); Spacer()
+                    step(1, "plus")
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private var audioPlace: some View {
+        Section {
+            VStack(spacing: 14) {
+                Text(position.hoursMinutes)
+                    .font(.system(size: 64, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText(value: Double(position)))
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                    .accessibilityIdentifier("position")
+                Text("+\(advance.hoursMinutes) at \(book.speed.formatted())×")
+                    .font(.headline).foregroundStyle(book.color.text)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(book.color.color, in: .capsule)
+                if book.audioLength > book.audioPosition {
+                    Slider(value: Binding(get: { Double(position) }, set: { position = Int($0) }),
+                           in: Double(book.audioPosition)...Double(book.audioLength))
+                        .tint(book.color.color)
+                        .accessibilityLabel("Position")
+                        .accessibilityValue(position.hoursMinutes)
+                }
+                HStack {
+                    nudge(-60, "minus"); Spacer()
+                    Text("of \(book.audioLength.hoursMinutes)").foregroundStyle(.secondary); Spacer()
+                    nudge(60, "plus")
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private func nudge(_ change: Int, _ symbol: String) -> some View {
+        Button {
+            position = min(max(book.audioPosition, book.audioLength), max(book.audioPosition, position + change))
+        } label: { Image(systemName: symbol).font(.headline).frame(width: 44, height: 44) }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(change > 0 ? "One minute later" : "One minute earlier")
+            .accessibilityIdentifier(change > 0 ? "minuteUp" : "minuteDown")
     }
 
     private func step(_ change: Int, _ symbol: String) -> some View {
@@ -88,7 +144,7 @@ struct LogSheet: View {
         let original = Int((Double(seconds ?? 0) / 60).rounded())
         let time = minutes == original ? (seconds ?? 0) : minutes * 60
         let entry = ReadingActions.log(in: context, settings: settings, book: book, pages: added, seconds: time,
-                                       note: note, date: dateEdited ? date : Date())
+                                       audioAdvance: advance, note: note, date: dateEdited ? date : Date())
         onSave(entry?.finishedBook == true ? book : nil)
         dismiss()
     }

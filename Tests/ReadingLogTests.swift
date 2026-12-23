@@ -59,6 +59,16 @@ final class StatsTests: XCTestCase {
         XCTAssertEqual(s.fraction(on: day(9)), 0.5)
     }
 
+    func testListeningFillsEitherGoal() {
+        var listened = entry(9, 0, seconds: 1200)
+        listened.isAudio = true
+        let both = [entry(9, 10), listened]
+        XCTAssertEqual(stats(both).total(on: day(9)), 20)
+        XCTAssertEqual(stats(both) { $0.countListening = false }.total(on: day(9)), 10)
+        XCTAssertEqual(stats(both) { $0.unit = .minutes }.total(on: day(9)), 20)
+        XCTAssertEqual(stats([listened]).streak(today: day(9)), 1)
+    }
+
     func testPagesPerDayAndPace() {
         XCTAssertEqual(Stats.pagesPerDay(left: 512, until: day(30), today: day(9), calendar: calendar), 24)
         XCTAssertEqual(Stats.pagesPerDay(left: 40, until: day(1), today: day(9), calendar: calendar), 40)
@@ -162,6 +172,36 @@ final class ActionTests: XCTestCase {
 
     func testNothingToLog() {
         XCTAssertNil(ReadingActions.log(in: context, settings: .shared, book: book(0), pages: 0, seconds: 0))
+    }
+
+    private func audiobook(_ position: Int) -> Book {
+        let b = book(0)
+        b.format = .audio
+        b.totalPages = 0
+        b.audioLength = 3600
+        b.audioPosition = position
+        b.speed = 1.5
+        return b
+    }
+
+    func testListeningMovesTheAudiobookAndUndoRestoresIt() {
+        let b = audiobook(600)
+        let entry = ReadingActions.log(in: context, settings: .shared, book: b, pages: 0, seconds: 600, audioAdvance: 900)
+        XCTAssertEqual(entry?.isAudio, true)
+        XCTAssertEqual(b.audioPosition, 1500)
+        XCTAssertEqual(b.currentPage, 0)
+        ReadingActions.undoLast(in: context)
+        XCTAssertEqual(b.audioPosition, 600)
+    }
+
+    func testListeningToTheEndFinishesTheBook() {
+        let b = audiobook(3000)
+        let entry = ReadingActions.log(in: context, settings: .shared, book: b, pages: 0, seconds: 600, audioAdvance: 900)
+        XCTAssertEqual(entry?.audioAdvance, 600)
+        XCTAssertEqual(b.status, .finished)
+        ReadingActions.undoLast(in: context)
+        XCTAssertEqual(b.status, .reading)
+        XCTAssertEqual(b.audioPosition, 3000)
     }
 
     func testDeletingABookKeepsItsEntries() throws {

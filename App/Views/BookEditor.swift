@@ -8,6 +8,12 @@ struct BookDraft: Identifiable {
     var totalPages: Int?
     var currentPage: Int?
     var color = CoverColor.tomato
+    var format = BookFormat.print
+    var hours: Int?
+    var minutes: Int?
+    var placeHours: Int?
+    var placeMinutes: Int?
+    var speed = 1.0
     var coverData: Data?
     var status = BookStatus.reading
     var hasTarget = false
@@ -35,14 +41,27 @@ struct BookDraft: Identifiable {
         color = book.color
         coverData = book.coverData
         status = book.status
+        format = book.format
+        speed = book.speed
+        if book.audioLength > 0 {
+            hours = book.audioLength / 3600
+            minutes = book.audioLength / 60 % 60
+        }
+        placeHours = book.audioPosition / 3600
+        placeMinutes = book.audioPosition / 60 % 60
         hasTarget = book.targetDate != nil
         if let date = book.targetDate { target = date }
     }
 
-    var isValid: Bool { !title.trimmingCharacters(in: .whitespaces).isEmpty && (totalPages ?? 0) > 0 }
+    var audioLength: Int { (hours ?? 0) * 3600 + (minutes ?? 0) * 60 }
+    var audioPosition: Int { min(audioLength, (placeHours ?? 0) * 3600 + (placeMinutes ?? 0) * 60) }
+    var isValid: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty && (format == .audio ? audioLength > 0 : (totalPages ?? 0) > 0)
+    }
 }
 
 struct BookEditor: View {
+    private static let speeds: [Double] = [0.8, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3]
     private let book: Book?
     private let onAdded: () -> Void
 
@@ -74,8 +93,19 @@ struct BookEditor: View {
                 Section {
                     TextField("Title", text: $draft.title)
                     TextField("Author", text: $draft.author)
-                    LabeledContent("Pages") {
-                        TextField("Needed", value: $draft.totalPages, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                    Picker("Format", selection: $draft.format) {
+                        ForEach(BookFormat.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if draft.format == .audio {
+                        duration("Length", $draft.hours, $draft.minutes)
+                        Picker("Playback speed", selection: $draft.speed) {
+                            ForEach(Self.speeds, id: \.self) { Text("\($0.formatted())×").tag($0) }
+                        }
+                    } else {
+                        LabeledContent("Pages") {
+                            TextField("Needed", value: $draft.totalPages, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        }
                     }
                 }
                 Section {
@@ -83,13 +113,17 @@ struct BookEditor: View {
                         ForEach(BookStatus.allCases) { Text($0.title).tag($0) }
                     }
                     if draft.status == .reading {
-                        LabeledContent("Current page") {
-                            TextField("0", value: $draft.currentPage, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        if draft.format == .audio {
+                            duration("Listened so far", $draft.placeHours, $draft.placeMinutes)
+                        } else {
+                            LabeledContent("Current page") {
+                                TextField("0", value: $draft.currentPage, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            }
                         }
                         Toggle("Finish by a date", isOn: $draft.hasTarget)
                         if draft.hasTarget {
                             DatePicker("Date", selection: $draft.target, displayedComponents: .date)
-                            Text("\(Stats.pagesPerDay(left: max(0, (draft.totalPages ?? 0) - (draft.currentPage ?? 0)), until: draft.target, today: Date(), calendar: .current)) pages a day")
+                            Text(dailyNeed)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -122,8 +156,31 @@ struct BookEditor: View {
             }
             .confirmationDialog("Delete this book?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { delete() }
-            } message: { Text("The pages you logged stay in your journey.") }
+            } message: { Text("What you logged stays in your journey.") }
             .task { await loadCover() }
+        }
+    }
+
+    private var dailyNeed: String {
+        let audio = draft.format == .audio
+        let left = audio ? Int((Double(draft.audioLength - draft.audioPosition) / draft.speed / 60).rounded(.up))
+                         : max(0, (draft.totalPages ?? 0) - (draft.currentPage ?? 0))
+        let need = Stats.pagesPerDay(left: left, until: draft.target, today: Date(), calendar: .current)
+        return "\(need) \(audio ? "minutes" : "pages") a day"
+    }
+
+    private func duration(_ title: String, _ hours: Binding<Int?>, _ minutes: Binding<Int?>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField("0", value: hours, format: .number.grouping(.never))
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 52)
+                    .accessibilityLabel("\(title), hours")
+                Text("h").foregroundStyle(.secondary)
+                TextField("0", value: minutes, format: .number.grouping(.never))
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 40)
+                    .accessibilityLabel("\(title), minutes")
+                Text("m").foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -142,13 +199,19 @@ struct BookEditor: View {
         target.totalPages = draft.totalPages ?? 0
         target.color = draft.color
         target.coverData = draft.coverData
+        target.format = draft.format
+        target.audioLength = draft.format == .audio ? draft.audioLength : 0
+        target.speed = draft.speed
         target.status = draft.status
         switch draft.status {
         case .finished:
             target.currentPage = target.totalPages
+            target.audioPosition = target.audioLength
             if !wasFinished { target.finishedAt = Date() }
         case .reading:
             target.currentPage = min(max(0, draft.currentPage ?? 0), target.totalPages)
+            // The fields only hold whole minutes, so leave the exact place alone unless they changed.
+            if target.audioPosition / 60 != draft.audioPosition / 60 { target.audioPosition = draft.audioPosition }
             target.finishedAt = nil
         case .wantToRead:
             target.finishedAt = nil

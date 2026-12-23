@@ -16,7 +16,13 @@ enum DemoData {
         let moon = Book(title: "The Moonstone", author: "Wilkie Collins", totalPages: 528, currentPage: 375, color: .teal)
         moon.addedAt = now.addingTimeInterval(-1000)
         let next = Book(title: "Persuasion", author: "Jane Austen", totalPages: 249, color: .blue, status: .wantToRead)
-        [main, moon, next].forEach(context.insert)
+        let audio = Book(title: "North and South", author: "Elizabeth Gaskell", totalPages: 0, color: .plum)
+        audio.format = .audio
+        audio.audioLength = 18 * 3600 + 25 * 60
+        audio.audioPosition = 6 * 3600 + 40 * 60
+        audio.speed = 1.25
+        audio.addedAt = now.addingTimeInterval(-2000)
+        [main, moon, next, audio].forEach(context.insert)
 
         let done: [(String, String, Int, CoverColor)] = [
             ("Emma", "Jane Austen", 474, .teal), ("Dracula", "Bram Stoker", 418, .tomato), ("Walden", "H. D. Thoreau", 352, .ink),
@@ -37,7 +43,7 @@ enum DemoData {
         var s = ReadingSettings()
         s.pagesGoal = 50
         s.yearGoal = 24
-        s.currentBookID = main.id
+        s.currentBookID = Demo.isAudio ? audio.id : main.id
         s.restDays = [Stats.dayKey(day(3), calendar)]
         if let raw = UserDefaults.standard.string(forKey: "companion"), let c = Companion(rawValue: raw) { s.companion = c }
         SettingsStore.shared.value = s

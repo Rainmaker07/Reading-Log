@@ -9,7 +9,10 @@ struct SessionState: Codable, Hashable {
     var colorRaw: Int
     var accumulated: TimeInterval = 0
     var runningSince: Date?
+    /// Optional so a session saved by an older version still loads.
+    var isAudio: Bool?
 
+    var symbol: String { isAudio == true ? "headphones" : "book.fill" }
     var isRunning: Bool { runningSince != nil }
 
     func elapsed(at now: Date) -> TimeInterval {
@@ -37,5 +40,12 @@ extension TimeInterval {
         let s = Int(self)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
                          : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+extension Int {
+    /// Seconds as "3h 25m".
+    var hoursMinutes: String {
+        self >= 3600 ? "\(self / 3600)h \(self / 60 % 60)m" : "\(self / 60)m"
     }
 }

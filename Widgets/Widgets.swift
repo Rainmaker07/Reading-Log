@@ -10,6 +10,8 @@ struct LogEntry: TimelineEntry {
     var entries: [EntryInfo] = []
     var bookTitle: String?
     var bookPage = 0
+    var bookIsAudio = false
+    var bookPosition = 0
     var bookColor = CoverColor.tomato
     var shelf: [CoverColor] = []
 
@@ -57,6 +59,8 @@ struct LogProvider: TimelineProvider {
         if let book = Store.currentBook(in: context, settings: e.settings) {
             e.bookTitle = book.title
             e.bookPage = book.currentPage
+            e.bookIsAudio = book.isAudio
+            e.bookPosition = book.audioPosition
             e.bookColor = book.color
         }
         let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
@@ -120,16 +124,18 @@ struct QuickLogWidget: Widget {
         StaticConfiguration(kind: "QuickLog", provider: LogProvider()) { entry in
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.bookTitle ?? "Add a book").font(.headline).lineLimit(2)
-                if entry.bookTitle != nil { Text("Page \(entry.bookPage)").font(.subheadline.weight(.medium)) }
+                if entry.bookTitle != nil {
+                    Text(entry.bookIsAudio ? "\(entry.bookPosition.hoursMinutes) in" : "Page \(entry.bookPage)").font(.subheadline.weight(.medium))
+                }
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
-                    ForEach(entry.settings.unit.quickAmounts.suffix(2), id: \.self) { amount in
+                    ForEach(entry.settings.quickAmounts(audio: entry.bookIsAudio).suffix(2), id: \.self) { amount in
                         Button(intent: QuickLogIntent(amount: amount)) {
                             Text("+\(amount)").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
                                 .background(.white.opacity(0.35), in: .capsule)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("Add \(amount) \(entry.settings.unit.title.lowercased())")
+                        .accessibilityLabel("Add \(amount) \(entry.bookIsAudio ? "minutes of listening" : entry.settings.unit.title.lowercased())")
                     }
                 }
             }
@@ -234,7 +240,7 @@ struct SessionActivity: Widget {
             .activityBackgroundTint(Color.sun.opacity(0.85))
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Label(context.state.title, systemImage: "book.fill").font(.headline).lineLimit(1) }
+                DynamicIslandExpandedRegion(.leading) { Label(context.state.title, systemImage: context.state.symbol).font(.headline).lineLimit(1) }
                 DynamicIslandExpandedRegion(.trailing) { SessionClock(state: context.state).font(.title2.bold()) }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
@@ -244,11 +250,11 @@ struct SessionActivity: Widget {
                     .font(.headline)
                 }
             } compactLeading: {
-                Image(systemName: "book.fill").foregroundStyle(Color.sun)
+                Image(systemName: context.state.symbol).foregroundStyle(Color.sun)
             } compactTrailing: {
                 SessionClock(state: context.state).frame(maxWidth: 52)
             } minimal: {
-                Image(systemName: "book.fill").foregroundStyle(Color.sun)
+                Image(systemName: context.state.symbol).foregroundStyle(Color.sun)
             }
             .widgetURL(URL(string: "readinglog://session"))
         }

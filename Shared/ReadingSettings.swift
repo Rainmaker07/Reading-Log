@@ -20,6 +20,11 @@ struct ReadingSettings: Codable, Equatable {
     var dayCompanions: [String: String] = [:]
     var unlocked: Set<String> = []
     var currentBookID: UUID?
+    /// Whether listening fills a page goal.
+    var countListening = true
+
+    /// Audiobooks are always added to by the minute.
+    func quickAmounts(audio: Bool) -> [Int] { (audio ? GoalUnit.minutes : unit).quickAmounts }
 
     var dailyGoal: Int { unit == .pages ? pagesGoal : minutesGoal }
 
@@ -40,6 +45,7 @@ struct ReadingSettings: Codable, Equatable {
         companion = value(.companion, .cat)
         dayCompanions = value(.dayCompanions, [:])
         unlocked = value(.unlocked, [])
+        countListening = value(.countListening, true)
         currentBookID = (try? c.decodeIfPresent(UUID.self, forKey: .currentBookID)) ?? nil
     }
 

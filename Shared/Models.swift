@@ -13,6 +13,12 @@ enum BookStatus: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum BookFormat: String, CaseIterable, Codable, Identifiable {
+    case print, audio
+    var id: String { rawValue }
+    var title: String { self == .print ? "Book" : "Audiobook" }
+}
+
 @Model
 final class Book {
     var id: UUID = UUID()
@@ -27,6 +33,11 @@ final class Book {
     var addedAt: Date = Date()
     var finishedAt: Date?
     var targetDate: Date?
+    // Audiobooks keep their place as time into the recording, in seconds.
+    var formatRaw: String = BookFormat.print.rawValue
+    var audioLength: Int = 0
+    var audioPosition: Int = 0
+    var speed: Double = 1
     @Relationship(deleteRule: .nullify, inverse: \ReadingEntry.book) var entries: [ReadingEntry] = []
 
     init(title: String, author: String, totalPages: Int, currentPage: Int = 0,
@@ -47,10 +58,24 @@ final class Book {
         get { CoverColor(rawValue: colorRaw) ?? .tomato }
         set { colorRaw = newValue.rawValue }
     }
+    var format: BookFormat {
+        get { BookFormat(rawValue: formatRaw) ?? .print }
+        set { formatRaw = newValue.rawValue }
+    }
+    var isAudio: Bool { format == .audio }
     var progress: Double {
-        totalPages > 0 ? min(1, Double(currentPage) / Double(totalPages)) : 0
+        let (done, total) = isAudio ? (audioPosition, audioLength) : (currentPage, totalPages)
+        return total > 0 ? min(1, Double(done) / Double(total)) : 0
     }
     var pagesLeft: Int { max(0, totalPages - currentPage) }
+    var audioLeft: Int { max(0, audioLength - audioPosition) }
+    /// Minutes of listening still needed at the chosen speed.
+    var minutesLeft: Int { Int((Double(audioLeft) / max(0.5, speed) / 60).rounded(.up)) }
+    /// Thickness in pages. An audiobook counts an hour as 30 pages.
+    var stackPages: Int { isAudio ? audioLength / 120 : totalPages }
+    var placeText: String {
+        isAudio ? "\(audioPosition.hoursMinutes) of \(audioLength.hoursMinutes)" : "Page \(currentPage) of \(totalPages)"
+    }
 }
 
 @Model
@@ -62,6 +87,9 @@ final class ReadingEntry {
     var note: String = ""
     var colorRaw: Int = 0
     var finishedBook: Bool = false
+    var isAudio: Bool = false
+    /// How far this entry moved an audiobook, in seconds of the recording.
+    var audioAdvance: Int = 0
     var book: Book?
 
     init(date: Date, pages: Int, seconds: Int, note: String = "", book: Book?) {
@@ -70,11 +98,12 @@ final class ReadingEntry {
         self.seconds = seconds
         self.note = note
         self.colorRaw = book?.colorRaw ?? 0
+        self.isAudio = book?.isAudio ?? false
         self.book = book
     }
 
     var info: EntryInfo {
         EntryInfo(date: date, pages: pages, seconds: seconds, bookID: book?.id,
-                  color: CoverColor(rawValue: book?.colorRaw ?? colorRaw) ?? .tomato)
+                  color: CoverColor(rawValue: book?.colorRaw ?? colorRaw) ?? .tomato, isAudio: isAudio)
     }
 }

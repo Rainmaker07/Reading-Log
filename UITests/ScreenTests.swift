@@ -5,9 +5,9 @@ import XCTest
 final class ScreenTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ companion: String = "cat", dark: Bool = false) -> XCUIApplication {
+    private func launch(_ companion: String = "cat", dark: Bool = false, audio: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-companion", companion] + (dark ? ["-dark"] : [])
+        app.launchArguments = ["-demo", "-companion", companion] + (dark ? ["-dark"] : []) + (audio ? ["-audio"] : [])
         app.launch()
         return app
     }
@@ -73,6 +73,25 @@ final class ScreenTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 5))
         XCTAssertEqual(total(app), "34")
+    }
+
+    func testListening() {
+        let app = launch(audio: true)
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        snap("12-today-audiobook")
+        app.buttons["add10"].tap()
+        // Ten minutes of listening count as five pages.
+        expectation(for: NSPredicate(format: "label == '37'"), evaluatedWith: app.staticTexts["total"])
+        waitForExpectations(timeout: 5)
+        app.buttons["currentBook"].tap()
+        XCTAssertTrue(app.buttons["minuteUp"].waitForExistence(timeout: 5))
+        app.buttons["minuteUp"].tap()
+        snap("13-log-audiobook")
+        app.buttons["Cancel"].tap()
+        app.buttons["timer"].tap()
+        XCTAssertTrue(app.buttons["finishSession"].waitForExistence(timeout: 5))
+        sleep(2)
+        snap("14-session-audiobook")
     }
 
     func testPicturesAndGoals() {

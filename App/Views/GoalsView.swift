@@ -60,15 +60,18 @@ struct GoalsView: View {
         let target = book.targetDate ?? now
         let late = calendar.startOfDay(for: target) < calendar.startOfDay(for: now)
         let need = Stats.pagesPerDay(left: book.pagesLeft, until: target, today: now, calendar: calendar)
+        let daily = book.isAudio
+            ? "\(Stats.pagesPerDay(left: book.minutesLeft, until: target, today: now, calendar: calendar)) minutes of listening a day"
+            : "\(need) pages a day"
         return Card {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Finish \(book.title) by \(target.formatted(.dateTime.day().month(.wide)))").font(.headline)
-                Text(late ? "The date has passed. Tap to pick a new one." : "\(need) pages a day gets you there")
+                Text(late ? "The date has passed. Tap to pick a new one." : "\(daily) gets you there")
                     .font(.subheadline).foregroundStyle(.secondary)
                 TrailView(progress: book.progress, color: book.color.color)
                     .frame(height: 58)
                     .accessibilityElement()
-                    .accessibilityLabel("Page \(book.currentPage) of \(book.totalPages)")
+                    .accessibilityLabel(book.placeText)
             }
         }
     }
@@ -133,6 +136,7 @@ struct GoalEditor: View {
                     .pickerStyle(.segmented)
                     if settings.value.unit == .pages {
                         Stepper("\(settings.value.pagesGoal) pages", value: $settings.value.pagesGoal, in: 5...500, step: 5)
+                        Toggle("Count listening (2 min = 1 page)", isOn: $settings.value.countListening)
                     } else {
                         Stepper("\(settings.value.minutesGoal) minutes", value: $settings.value.minutesGoal, in: 5...600, step: 5)
                     }

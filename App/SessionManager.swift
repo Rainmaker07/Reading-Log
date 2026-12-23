@@ -18,7 +18,7 @@ final class SessionManager: ObservableObject {
     func start(_ book: Book) {
         guard state == nil else { return }
         let new = SessionState(bookID: book.id, title: book.title, author: book.author,
-                               colorRaw: book.colorRaw, runningSince: Date())
+                               colorRaw: book.colorRaw, runningSince: Date(), isAudio: book.isAudio)
         state = new
         guard !Demo.isOn, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: ReadingAttributes(),
@@ -60,6 +60,11 @@ enum QuickLog {
         let settings = SettingsStore.shared
         let context = Store.container.mainContext
         let book = Store.currentBook(in: context, settings: settings.value)
+        if let book, book.isAudio {
+            let seconds = amount * 60
+            return ReadingActions.log(in: context, settings: settings, book: book, pages: 0, seconds: seconds,
+                                      audioAdvance: Int((Double(seconds) * book.speed).rounded()))
+        }
         let pages = settings.value.unit == .pages
         // Pages need a book to belong to; minutes can stand alone.
         if pages && book == nil { return nil }

@@ -67,6 +67,8 @@ struct TodayView: View {
             if let current { LogSheet(book: current, seconds: nil) { justFinished = $0 } }
         }
         .finishedAlert($finished)
+        // The quick log widget shows different buttons for audiobooks.
+        .onChange(of: settings.value.currentBookID) { WidgetRefresh.now() }
         .onChange(of: scenePhase) { if scenePhase == .active { today = Date() } }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
     }
@@ -133,9 +135,11 @@ struct TodayView: View {
                 roundButton { ReadingActions.undoLast(in: context) } label: { Image(systemName: "arrow.uturn.backward") }
                     .accessibilityLabel("Undo last entry")
                     .disabled(!entries.contains { Calendar.current.isDate($0.date, inSameDayAs: today) })
-                ForEach(settings.value.unit.quickAmounts, id: \.self) { amount in
+                let audio = current?.isAudio == true
+                let unit = audio ? "minutes of listening" : settings.value.unit.title.lowercased()
+                ForEach(settings.value.quickAmounts(audio: audio), id: \.self) { amount in
                     roundButton { add(amount) } label: { Text("+\(amount)") }
-                        .accessibilityLabel("Add \(amount) \(settings.value.unit.title.lowercased())")
+                        .accessibilityLabel("Add \(amount) \(unit)")
                         .accessibilityIdentifier("add\(amount)")
                         .disabled(current == nil && settings.value.unit == .pages)
                 }
@@ -143,13 +147,13 @@ struct TodayView: View {
                     if session.state == nil, let current { session.start(current) }
                     if session.state != nil { showSession = true } else { showAdd = true }
                 } label: {
-                    Image(systemName: session.state == nil ? "timer" : "book.pages.fill")
+                    Image(systemName: session.state == nil ? "timer" : session.state?.isAudio == true ? "headphones" : "book.pages.fill")
                         .font(.title3.weight(.semibold)).foregroundStyle(companion.theme.isLowerDark ? Color.ink : .white)
                         .frame(maxWidth: .infinity).frame(height: 52)
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.tint(companion.theme.isLowerDark ? .sun : .ink).interactive(), in: .capsule)
-                .accessibilityLabel(session.state == nil ? "Start a reading session" : "Return to your session")
+                .accessibilityLabel(session.state == nil ? (current?.isAudio == true ? "Start a listening session" : "Start a reading session") : "Return to your session")
                 .accessibilityIdentifier("timer")
             }
         }
@@ -173,14 +177,14 @@ struct TodayView: View {
                             CoverView(book: current, width: 42)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(current.title).font(.headline).lineLimit(1)
-                                Text("Page \(current.currentPage) of \(current.totalPages)").font(.subheadline)
+                                Text(current.placeText).font(.subheadline)
                                 ProgressLine(value: current.progress, color: companion.theme.lowerText).padding(.top, 3)
                             }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Set the page you are on")
+                    .accessibilityHint("Set where you are up to")
                     .accessibilityIdentifier("currentBook")
                     if reading.count > 1 {
                         Menu {

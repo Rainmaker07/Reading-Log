@@ -11,6 +11,8 @@ enum AppGroup {
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
     static let isDark = isOn && ProcessInfo.processInfo.arguments.contains("-dark")
+    /// Starts with the sample audiobook selected.
+    static let isAudio = isOn && ProcessInfo.processInfo.arguments.contains("-audio")
 }
 
 enum Store {
@@ -45,15 +47,22 @@ enum Store {
 enum ReadingActions {
     @discardableResult
     static func log(in context: ModelContext, settings: SettingsStore, book: Book?, pages: Int, seconds: Int,
-                    note: String = "", date: Date = Date()) -> ReadingEntry? {
-        var pages = max(0, pages)
+                    audioAdvance: Int = 0, note: String = "", date: Date = Date()) -> ReadingEntry? {
+        let audio = book?.isAudio == true
+        var pages = audio ? 0 : max(0, pages)
         if let book, book.totalPages > 0 { pages = min(pages, book.pagesLeft) }
-        guard pages > 0 || seconds > 0 || !note.isEmpty else { return nil }
+        var advance = audio ? max(0, audioAdvance) : 0
+        if let book, book.audioLength > 0 { advance = min(advance, book.audioLeft) }
+        guard pages > 0 || seconds > 0 || advance > 0 || !note.isEmpty else { return nil }
         let entry = ReadingEntry(date: date, pages: pages, seconds: max(0, seconds), note: note, book: book)
+        entry.audioAdvance = advance
         context.insert(entry)
         if let book {
             book.currentPage += pages
-            if pages > 0, book.totalPages > 0, book.currentPage >= book.totalPages {
+            book.audioPosition += advance
+            let reachedLastPage = pages > 0 && book.totalPages > 0 && book.currentPage >= book.totalPages
+            let reachedEnd = advance > 0 && book.audioLength > 0 && book.audioPosition >= book.audioLength
+            if reachedLastPage || reachedEnd {
                 book.status = .finished
                 book.finishedAt = date
                 entry.finishedBook = true
@@ -67,6 +76,7 @@ enum ReadingActions {
     static func delete(_ entry: ReadingEntry, in context: ModelContext) {
         if let book = entry.book {
             book.currentPage = max(0, book.currentPage - entry.pages)
+            book.audioPosition = max(0, book.audioPosition - entry.audioAdvance)
             if entry.finishedBook {
                 book.status = .reading
                 book.finishedAt = nil

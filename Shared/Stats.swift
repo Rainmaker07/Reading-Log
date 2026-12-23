@@ -6,9 +6,15 @@ struct EntryInfo: Equatable {
     var seconds: Int
     var bookID: UUID?
     var color: CoverColor
+    var isAudio = false
 
-    func amount(_ unit: GoalUnit) -> Double {
-        unit == .pages ? Double(pages) : Double(seconds) / 60
+    /// Listening has no pages, so a page goal converts its minutes.
+    static let listeningMinutesPerPage = 2.0
+
+    func amount(_ settings: ReadingSettings) -> Double {
+        if settings.unit == .minutes { return Double(seconds) / 60 }
+        if !isAudio { return Double(pages) }
+        return settings.countListening ? Double(seconds) / 60 / Self.listeningMinutesPerPage : 0
     }
 }
 
@@ -35,7 +41,7 @@ struct Stats {
     }
 
     func total(on day: Date) -> Int {
-        Int(entries(on: day).reduce(0) { $0 + $1.amount(settings.unit) }.rounded(.down))
+        Int(entries(on: day).reduce(0) { $0 + $1.amount(settings) }.rounded(.down))
     }
 
     func fraction(on day: Date) -> Double {
@@ -46,7 +52,7 @@ struct Stats {
         var order: [String] = []
         var sums: [String: (Double, CoverColor)] = [:]
         for e in entries(on: day) {
-            let amount = e.amount(settings.unit)
+            let amount = e.amount(settings)
             guard amount > 0 else { continue }
             let key = e.bookID?.uuidString ?? "none"
             if sums[key] == nil { order.append(key) }

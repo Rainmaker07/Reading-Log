@@ -106,7 +106,7 @@ struct JourneyView: View {
     private func yearBars(_ stats: Stats) -> some View {
         let months = (0..<12).compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
         let sums = months.map { m in
-            Int(stats.entries.filter { calendar.isDate($0.date, equalTo: m, toGranularity: .month) }.reduce(0) { $0 + $1.amount(settings.value.unit) })
+            Int(stats.entries.filter { calendar.isDate($0.date, equalTo: m, toGranularity: .month) }.reduce(0) { $0 + $1.amount(settings.value) })
         }
         let top = max(1, sums.max() ?? 1)
         return HStack(alignment: .bottom, spacing: 6) {
@@ -129,17 +129,19 @@ struct JourneyView: View {
     private var totals: some View {
         let inside = entries.filter { $0.date >= interval.start && $0.date < interval.end }
         let daysRead = Set(inside.map { calendar.startOfDay(for: $0.date) }).count
-        let minutes = inside.reduce(0) { $0 + $1.seconds } / 60
+        let reading = inside.filter { !$0.isAudio }.reduce(0) { $0 + $1.seconds }
+        let listening = inside.filter(\.isAudio).reduce(0) { $0 + $1.seconds }
         return HStack {
             figure("\(inside.reduce(0) { $0 + $1.pages })", "pages")
-            figure(minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m", "reading")
+            figure(reading.hoursMinutes, "reading")
+            if listening > 0 { figure(listening.hoursMinutes, "listening") }
             figure("\(daysRead)", daysRead == 1 ? "day" : "days")
         }
     }
 
     private func figure(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(.title2, design: .rounded, weight: .heavy))
+            Text(value).font(.system(.title2, design: .rounded, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.subheadline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,7 +150,7 @@ struct JourneyView: View {
 
     private var stackCard: some View {
         let done = books.filter { b in b.status == .finished && b.finishedAt.map { calendar.isDate($0, equalTo: Date(), toGranularity: .year) } == true }
-        let thickness = done.map { 0.3 + Double($0.totalPages) * 0.005 }
+        let thickness = done.map { 0.3 + Double($0.stackPages) * 0.005 }
         let height = thickness.reduce(0, +)
         let next = StackMilestone.all.first { $0.height > height } ?? StackMilestone.all[StackMilestone.all.count - 1]
         return HStack(alignment: .bottom, spacing: 12) {
@@ -165,7 +167,7 @@ struct JourneyView: View {
                 ForEach(Array(done.suffix(16).enumerated()), id: \.offset) { i, book in
                     RoundedRectangle(cornerRadius: 2).fill(book.color.color)
                         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.3)).frame(height: 2) }
-                        .frame(width: 92 + CGFloat((i * 13) % 5) * 6, height: min(16, max(6, CGFloat(book.totalPages) / 45)))
+                        .frame(width: 92 + CGFloat((i * 13) % 5) * 6, height: min(16, max(6, CGFloat(book.stackPages) / 45)))
                         .offset(x: CGFloat((i * 7) % 13) - 6)
                 }
             }
@@ -239,7 +241,7 @@ struct DayDetail: View {
     private func summary(_ e: ReadingEntry) -> String {
         var parts = [e.date.formatted(date: .omitted, time: .shortened)]
         if e.pages > 0 { parts.append("\(e.pages) pages") }
-        if e.seconds >= 60 { parts.append("\(e.seconds / 60) min") }
+        if e.seconds >= 60 { parts.append("\(e.seconds / 60) min\(e.isAudio ? " listened" : "")") }
         return parts.joined(separator: ", ")
     }
 }
