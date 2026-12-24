@@ -79,8 +79,6 @@ struct SessionView: View {
             LogSheet(book: book, seconds: Int(session.state?.elapsed(at: Date()) ?? 0)) { done in
                 saved = true
                 justFinished = done
-                // Straight away, so closing the app now can't log the session twice.
-                session.end()
             }
         }
         .alert("You finished \(finished?.title ?? "your book")!", isPresented: Binding(get: { finished != nil }, set: { _ in })) {

@@ -4,13 +4,17 @@ import SwiftUI
 
 @MainActor
 final class SessionManager: ObservableObject {
-    static let shared = SessionManager()
+    static let shared = SessionManager(defaults: Demo.isOn ? nil : AppGroup.defaults)
     private static let key = "session"
 
     @Published private(set) var state: SessionState? { didSet { save() } }
 
-    private init() {
-        if !Demo.isOn, let data = AppGroup.defaults.data(forKey: Self.key) {
+    /// Where a session is kept while the app is closed.
+    private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        if let data = defaults?.data(forKey: Self.key) {
             state = try? JSONDecoder().decode(SessionState.self, from: data)
         }
         if state == nil { endActivities() }
@@ -52,6 +56,13 @@ final class SessionManager: ObservableObject {
         endActivities()
     }
 
+    /// Ends the session in the same step as logging it, so closing the app
+    /// right after saving can't bring it back to be logged twice.
+    func finish(_ log: @MainActor () -> ReadingEntry?) -> ReadingEntry? {
+        defer { end() }
+        return log()
+    }
+
     private func endActivities() {
         let old = Activity<ReadingAttributes>.activities
         guard !old.isEmpty else { return }
@@ -59,8 +70,7 @@ final class SessionManager: ObservableObject {
     }
 
     private func save() {
-        guard !Demo.isOn else { return }
-        AppGroup.defaults.set(state.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key)
+        defaults?.set(state.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.key)
     }
 }
 

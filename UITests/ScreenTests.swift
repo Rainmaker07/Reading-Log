@@ -142,6 +142,36 @@ final class ScreenTests: XCTestCase {
         }
     }
 
+    /// Adding a book keeps the Today screen's colours, whatever the phone's appearance.
+    func testAddingABookMatchesToday() {
+        for (name, isLight) in [("cat", true), ("reef", false)] {
+            let app = launch(name, dark: isLight)
+            XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+            app.tabBars.buttons["Library"].tap()
+            app.navigationBars["Library"].buttons["Add a book"].tap()
+            XCTAssertTrue(app.buttons["Type it in"].waitForExistence(timeout: 5))
+            sleep(1)
+            snap("50-add-book-\(name)")
+            if isLight {
+                XCTAssertGreaterThan(brightnessAtLeftEdge(), 0.55)
+            } else {
+                XCTAssertLessThan(brightnessAtLeftEdge(), 0.45)
+            }
+            app.buttons["Type it in"].tap()
+            XCTAssertTrue(app.navigationBars["New book"].waitForExistence(timeout: 5))
+            sleep(1)
+            snap("51-new-book-\(name)")
+            app.navigationBars["New book"].buttons["Cancel"].tap()
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+            app.buttons["Close"].tap()
+            XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+            sleep(1)
+            // The sheet must not leave its colours behind.
+            if isLight { XCTAssertLessThan(brightnessAtLeftEdge(), 0.3) } else { XCTAssertGreaterThan(brightnessAtLeftEdge(), 0.8) }
+            app.terminate()
+        }
+    }
+
     func testNewPictures() {
         var app = launch(unlocked: true)
         XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 20))

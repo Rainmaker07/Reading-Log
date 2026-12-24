@@ -10,6 +10,7 @@ struct LogSheet: View {
     var onSave: (Book?) -> Void
 
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var session: SessionManager
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var page: Int
@@ -146,8 +147,11 @@ struct LogSheet: View {
         // Keep the session's exact seconds unless the minutes were changed.
         let original = Int((Double(seconds ?? 0) / 60).rounded())
         let time = minutes == original ? (seconds ?? 0) : minutes * 60
-        let entry = ReadingActions.log(in: context, settings: settings, book: book, pages: added, seconds: time,
-                                       audioAdvance: advance, note: note, date: dateEdited ? date : Date())
+        let log: @MainActor () -> ReadingEntry? = {
+            ReadingActions.log(in: context, settings: settings, book: book, pages: added, seconds: time,
+                               audioAdvance: advance, note: note, date: dateEdited ? date : Date())
+        }
+        let entry = seconds == nil ? log() : session.finish(log)
         onSave(entry?.finishedBook == true ? book : nil)
         dismiss()
     }

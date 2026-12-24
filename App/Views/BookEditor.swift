@@ -66,6 +66,49 @@ struct BookDraft: Identifiable {
     }
 }
 
+extension BookDraft {
+    /// Writes the draft to the book, or to a new one.
+    @MainActor @discardableResult
+    func save(to book: Book?, in context: ModelContext, settings: SettingsStore) -> Book {
+        let target = book ?? Book(title: "", author: "", totalPages: 0, color: color)
+        if book == nil { context.insert(target) }
+        let wasFinished = target.status == .finished
+        let wasReading = book != nil && target.status == .reading
+        target.title = title.trimmingCharacters(in: .whitespaces)
+        target.author = author
+        target.totalPages = pageCount
+        target.color = color
+        target.coverData = coverData
+        target.format = format
+        target.audioLength = format == .audio ? audioLength : 0
+        target.speed = speed
+        target.status = status
+        switch status {
+        case .finished:
+            target.currentPage = target.totalPages
+            target.audioPosition = target.audioLength
+            if !wasFinished { target.finishedAt = Date() }
+        case .reading:
+            target.currentPage = page
+            // The fields only hold whole minutes, so leave the exact place alone unless they changed.
+            if target.audioPosition / 60 != audioPosition / 60 { target.audioPosition = audioPosition }
+            target.finishedAt = nil
+            // Nothing is left to log at the end, so it belongs on the shelf.
+            if target.progress >= 1 {
+                target.status = .finished
+                target.finishedAt = Date()
+            }
+        case .wantToRead:
+            target.finishedAt = nil
+        }
+        target.targetDate = hasTarget && target.status == .reading ? self.target : nil
+        // Starting a book makes it the one the quick buttons add to.
+        if !wasReading, target.status == .reading { settings.value.currentBookID = target.id }
+        ReadingActions.save(context)
+        return target
+    }
+}
+
 struct BookEditor: View {
     private static let speeds: [Double] = [0.8, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3]
     private let book: Book?
@@ -205,41 +248,7 @@ struct BookEditor: View {
     }
 
     private func save() {
-        let target = book ?? Book(title: "", author: "", totalPages: 0, color: draft.color)
-        if book == nil { context.insert(target) }
-        let wasFinished = target.status == .finished
-        let wasReading = book != nil && target.status == .reading
-        target.title = draft.title.trimmingCharacters(in: .whitespaces)
-        target.author = draft.author
-        target.totalPages = draft.pageCount
-        target.color = draft.color
-        target.coverData = draft.coverData
-        target.format = draft.format
-        target.audioLength = draft.format == .audio ? draft.audioLength : 0
-        target.speed = draft.speed
-        target.status = draft.status
-        switch draft.status {
-        case .finished:
-            target.currentPage = target.totalPages
-            target.audioPosition = target.audioLength
-            if !wasFinished { target.finishedAt = Date() }
-        case .reading:
-            target.currentPage = draft.page
-            // The fields only hold whole minutes, so leave the exact place alone unless they changed.
-            if target.audioPosition / 60 != draft.audioPosition / 60 { target.audioPosition = draft.audioPosition }
-            target.finishedAt = nil
-            // Nothing is left to log at the end, so it belongs on the shelf.
-            if target.progress >= 1 {
-                target.status = .finished
-                target.finishedAt = Date()
-            }
-        case .wantToRead:
-            target.finishedAt = nil
-        }
-        target.targetDate = draft.hasTarget && target.status == .reading ? draft.target : nil
-        // Starting a book makes it the one the quick buttons add to.
-        if !wasReading, target.status == .reading { settings.value.currentBookID = target.id }
-        ReadingActions.save(context)
+        let target = draft.save(to: book, in: context, settings: settings)
         // Saved before the cover arrived, so let it follow.
         if book == nil, draft.coverData == nil, let found = draft.found {
             Task {

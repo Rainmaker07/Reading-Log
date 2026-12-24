@@ -18,6 +18,8 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         var lower: Color
         var lowerText: Color = .ink
         var isLowerDark: Bool { lowerText == .white }
+        /// Fills a whole sheet. Scenes have no ground of their own, so they lend the colour below.
+        var backdrop: Color { isLowerDark ? lower : ground }
     }
 
     var id: String { rawValue }

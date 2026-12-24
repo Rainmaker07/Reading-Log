@@ -217,6 +217,62 @@ final class CatalogueTests: XCTestCase {
 }
 
 @MainActor
+final class SearchTests: XCTestCase {
+    private var asked: [String] = []
+    private var isOffline = false
+
+    private func makeSearch() -> BookSearch {
+        BookSearch(pause: .zero) { [self] query in
+            asked.append(query)
+            if isOffline { throw URLError(.notConnectedToInternet) }
+            return [FoundBook(id: query, title: query, author: "", pages: 100)]
+        }
+    }
+
+    func testComingBackKeepsTheResults() async {
+        let search = makeSearch()
+        await search.run("emma")
+        await search.run("emma")
+        XCTAssertEqual(asked, ["emma"])
+        XCTAssertEqual(search.results.map(\.title), ["emma"])
+        await search.run("walden")
+        XCTAssertEqual(search.results.map(\.title), ["walden"])
+    }
+
+    func testClearingAndTypingAgainSearchesAgain() async {
+        let search = makeSearch()
+        await search.run("emma")
+        await search.run("")
+        XCTAssertTrue(search.results.isEmpty)
+        await search.run("emma")
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertEqual(search.results.count, 1)
+    }
+
+    func testAFailedSearchIsTriedAgain() async {
+        let search = makeSearch()
+        isOffline = true
+        await search.run("emma")
+        XCTAssertEqual(search.phase, .failed)
+        isOffline = false
+        await search.run("emma")
+        XCTAssertEqual(search.phase, .done)
+        XCTAssertEqual(search.results.count, 1)
+    }
+}
+
+final class StackTests: XCTestCase {
+    func testMessages() {
+        XCTAssertTrue(StackMilestone.message(height: 0).hasPrefix("Finish a book"))
+        XCTAssertTrue(StackMilestone.message(height: 18).hasSuffix("28 cm more and your stack is as tall as a sitting cat."))
+        XCTAssertTrue(StackMilestone.message(height: 899.5).hasSuffix("1 cm more and your stack is as tall as a house."))
+        for height in [900.0, 2000] {
+            XCTAssertTrue(StackMilestone.message(height: height).hasSuffix("taller than a house!"))
+        }
+    }
+}
+
+@MainActor
 final class ActionTests: XCTestCase {
     private var container: ModelContainer!
     private var context: ModelContext { container.mainContext }
@@ -273,6 +329,57 @@ final class ActionTests: XCTestCase {
         settings.keepEarned(Stats(entries: days, settings: settings), books: [])
         settings.pagesGoal = 100
         XCTAssertTrue(settings.earned(Stats(entries: days, settings: settings), books: []).contains(.hedgehog))
+    }
+
+    func testASavedSessionDoesNotComeBackAfterClosingTheApp() throws {
+        let name = "session-test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        let b = book(10)
+        let session = SessionManager(defaults: defaults)
+        session.start(b)
+        // A new manager reads what a freshly opened app would.
+        XCTAssertEqual(SessionManager(defaults: defaults).state?.bookID, b.id)
+        let entry = session.finish { ReadingActions.log(in: context, settings: .shared, book: b, pages: 5, seconds: 60) }
+        XCTAssertEqual(entry?.pages, 5)
+        XCTAssertNil(session.state)
+        XCTAssertNil(SessionManager(defaults: defaults).state)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ReadingEntry>()), 1)
+    }
+
+    func testStartingABookFromUpNextMakesItCurrent() {
+        let settings = SettingsStore.shared
+        let before = settings.value
+        defer { settings.value = before }
+        let old = book(10), next = book(0)
+        next.status = .wantToRead
+        settings.value.currentBookID = old.id
+
+        var draft = BookDraft(next)
+        draft.title = "Persuasion"
+        draft.save(to: next, in: context, settings: settings)
+        XCTAssertEqual(settings.value.currentBookID, old.id, "Still up next")
+
+        draft.status = .reading
+        draft.save(to: next, in: context, settings: settings)
+        XCTAssertEqual(settings.value.currentBookID, next.id)
+        XCTAssertEqual(Store.currentBook(in: context, settings: settings.value)?.title, "Persuasion")
+
+        // Correcting a detail of another book you are reading must not switch to it.
+        BookDraft(old).save(to: old, in: context, settings: settings)
+        XCTAssertEqual(settings.value.currentBookID, next.id)
+    }
+
+    func testFinishDateIsSaved() {
+        let settings = SettingsStore.shared
+        let before = settings.value
+        defer { settings.value = before }
+        let b = book(10)
+        var draft = BookDraft(b)
+        draft.hasTarget = true
+        draft.save(to: b, in: context, settings: settings)
+        XCTAssertEqual(b.targetDate, draft.target)
     }
 
     func testNothingToLog() {

@@ -146,21 +146,14 @@ struct JourneyView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func stackMessage(isEmpty: Bool, height: Double, next: StackMilestone?) -> String {
-        if isEmpty { return "Finish a book to start this year's stack." }
-        guard let next else { return "of books this year, more or less. Your stack is taller than a house!" }
-        return "of books this year, more or less. \(max(1, Int((next.height - height).rounded(.up)))) cm more and your stack is as tall as \(next.name)."
-    }
-
     private var stackCard: some View {
         let done = Array(books.finished(inYearOf: Date(), calendar: calendar).reversed())
         let thickness = done.map { 0.3 + Double($0.stackPages) * 0.005 }
         let height = thickness.reduce(0, +)
-        let next = StackMilestone.all.first { $0.height > height }
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(Int(height)) cm").font(.system(size: 34, weight: .heavy, design: .rounded))
-                Text(stackMessage(isEmpty: done.isEmpty, height: height, next: next))
+                Text(StackMilestone.message(height: height))
                     .font(.subheadline)
                 Spacer(minLength: 0)
             }
@@ -195,6 +188,15 @@ struct StackMilestone {
                       StackMilestone(name: "a big dog", height: 75), StackMilestone(name: "an emperor penguin", height: 110),
                       StackMilestone(name: "a grown-up", height: 170), StackMilestone(name: "an elephant", height: 320),
                       StackMilestone(name: "a giraffe", height: 500), StackMilestone(name: "a house", height: 900)]
+
+    /// What to say under a stack this many centimetres tall.
+    static func message(height: Double) -> String {
+        guard height > 0 else { return "Finish a book to start this year's stack." }
+        guard let next = all.first(where: { $0.height > height }) else {
+            return "of books this year, more or less. Your stack is taller than a house!"
+        }
+        return "of books this year, more or less. \(max(1, Int((next.height - height).rounded(.up)))) cm more and your stack is as tall as \(next.name)."
+    }
 }
 
 struct DayDetail: View {
