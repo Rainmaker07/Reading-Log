@@ -3,10 +3,14 @@ import SwiftUI
 /// The picture that fills as you read.
 enum Companion: String, CaseIterable, Codable, Identifiable {
     case cat, bear, owl, rabbit, mouse, penguin, fox, frog
+    case dog, capybara, panda, koala, elephant, giraffe, lion, hedgehog
+    case raccoon, sloth, pig, sheep, duck, axolotl, dragon
     case stack
+    case openBook, bookshelf, inkwell, typewriter, tea
     case hills, sea, city
+    case desert, reef, winter, space, balloons
 
-    enum Kind { case creature, stack, scene }
+    enum Kind { case creature, stack, object, scene }
     enum Unlock: Equatable { case free, fullDays(Int), streak(Int), books(Int) }
 
     struct Theme {
@@ -21,7 +25,8 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
     var kind: Kind {
         switch self {
         case .stack: .stack
-        case .hills, .sea, .city: .scene
+        case .openBook, .bookshelf, .inkwell, .typewriter, .tea: .object
+        case .hills, .sea, .city, .desert, .reef, .winter, .space, .balloons: .scene
         default: .creature
         }
     }
@@ -31,7 +36,10 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .stack: "Paper stack"
         case .hills: "Hills"
         case .sea: "Seaside"
-        case .city: "City"
+        case .reef: "Coral reef"
+        case .openBook: "Open book"
+        case .inkwell: "Ink and quill"
+        case .tea: "Tea and books"
         default: rawValue.capitalized
         }
     }
@@ -40,13 +48,34 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         switch kind {
         case .creature: "\(title) is full!"
         case .stack: "The stack is complete!"
-        case .scene: "The picture is finished!"
+        case .object, .scene: "The picture is finished!"
         }
     }
 
     var unlock: Unlock {
         switch self {
         case .cat, .bear, .owl, .stack, .hills: .free
+        case .dog, .capybara, .desert, .openBook, .tea: .free
+        case .hedgehog: .fullDays(2)
+        case .panda: .streak(3)
+        case .pig: .books(1)
+        case .sheep: .streak(4)
+        case .elephant: .books(2)
+        case .reef: .fullDays(5)
+        case .koala: .fullDays(6)
+        case .winter: .streak(6)
+        case .balloons: .books(4)
+        case .duck: .fullDays(8)
+        case .bookshelf: .books(6)
+        case .raccoon: .streak(10)
+        case .inkwell: .fullDays(12)
+        case .axolotl: .books(8)
+        case .lion: .streak(14)
+        case .giraffe: .fullDays(15)
+        case .sloth: .fullDays(20)
+        case .typewriter: .streak(21)
+        case .dragon: .books(15)
+        case .space: .fullDays(30)
         case .rabbit: .fullDays(4)
         case .sea: .streak(5)
         case .mouse: .streak(7)
@@ -62,7 +91,7 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .free: "Ready"
         case .fullDays(let n): "Meet your goal on \(n) days"
         case .streak(let n): "Read \(n) days in a row"
-        case .books(let n): "Finish \(n) books"
+        case .books(let n): "Finish " + n.of("book")
         }
     }
 
@@ -89,6 +118,31 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .hills: Theme(ground: .white, lower: Color(hex: 0x0B4B4A), lowerText: .white)
         case .sea: Theme(ground: .white, lower: Color(hex: 0x7A5A2B), lowerText: .white)
         case .city: Theme(ground: .white, lower: Color(hex: 0x2C2F5B), lowerText: .white)
+        case .dog: Theme(ground: Color(hex: 0xBFE0F7), lower: Color(hex: 0xA3CFEF))
+        case .capybara: Theme(ground: Color(hex: 0xBFE3A0), lower: Color(hex: 0xA3D27F))
+        case .panda: Theme(ground: Color(hex: 0xF9BFD0), lower: Color(hex: 0xF4A6BD))
+        case .koala: Theme(ground: Color(hex: 0xC4E3C8), lower: Color(hex: 0xA8D3AE))
+        case .elephant: Theme(ground: Color(hex: 0xFFD9A0), lower: Color(hex: 0xFBC578))
+        case .giraffe: Theme(ground: Color(hex: 0xBDE7EE), lower: Color(hex: 0x9BD6E0))
+        case .lion: Theme(ground: Color(hex: 0xFFE08A), lower: Color(hex: 0xF9CE5E))
+        case .hedgehog: Theme(ground: Color(hex: 0xD8C8F2), lower: Color(hex: 0xC3AFE8))
+        case .raccoon: Theme(ground: Color(hex: 0x8FCBF5), lower: Color(hex: 0x6DB6EA))
+        case .sloth: Theme(ground: Color(hex: 0xCFE8B0), lower: Color(hex: 0xB5D88D))
+        case .pig: Theme(ground: Color(hex: 0xBDE7D8), lower: Color(hex: 0x9DD6C2))
+        case .sheep: Theme(ground: Color(hex: 0xB8DDF5), lower: Color(hex: 0x8FC97A))
+        case .duck: Theme(ground: Color(hex: 0xA9DDF0), lower: Color(hex: 0x7CC5E0))
+        case .axolotl: Theme(ground: Color(hex: 0xC9E9F0), lower: Color(hex: 0xA5D8E3))
+        case .dragon: Theme(ground: Color(hex: 0xF6D3B0), lower: Color(hex: 0xEDBB8B))
+        case .openBook: Theme(ground: Color(hex: 0xFFD98A), lower: Color(hex: 0xF6C35C))
+        case .bookshelf: Theme(ground: Color(hex: 0xF3DDC2), lower: Color(hex: 0xE3C49E))
+        case .inkwell: Theme(ground: Color(hex: 0xCFC3F0), lower: Color(hex: 0xB7A7E6))
+        case .typewriter: Theme(ground: Color(hex: 0xBFE3DA), lower: Color(hex: 0x9DD0C4))
+        case .tea: Theme(ground: Color(hex: 0xF9C6BC), lower: Color(hex: 0xF3AB9D))
+        case .desert: Theme(ground: .white, lower: Color(hex: 0x7A3A1C), lowerText: .white)
+        case .reef: Theme(ground: .white, lower: Color(hex: 0x14506B), lowerText: .white)
+        case .winter: Theme(ground: .white, lower: Color(hex: 0x2C4A7C), lowerText: .white)
+        case .space: Theme(ground: .white, lower: Color(hex: 0x3B2A70), lowerText: .white)
+        case .balloons: Theme(ground: .white, lower: Color(hex: 0x1F5230), lowerText: .white)
         }
     }
 
@@ -106,16 +160,29 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .cat, .mouse: CGRect(x: 0, y: 0, width: 320, height: 340)
         case .fox: CGRect(x: 0, y: 0, width: 334, height: 348)
         case .stack: CGRect(x: 0, y: 0, width: 300, height: 330)
-        case .hills, .sea, .city: CGRect(x: 0, y: 0, width: 390, height: 500)
+        case .hills, .sea, .city, .desert, .reef, .winter, .space, .balloons: CGRect(x: 0, y: 0, width: 390, height: 500)
+        case .dog, .bookshelf, .typewriter, .tea: CGRect(x: 0, y: 0, width: 320, height: 340)
+        case .capybara, .giraffe: CGRect(x: 0, y: -16, width: 300, height: 356)
+        case .lion: CGRect(x: 0, y: -30, width: 320, height: 370)
+        case .hedgehog: CGRect(x: -2, y: -8, width: 304, height: 348)
+        case .raccoon: CGRect(x: 0, y: 0, width: 330, height: 340)
+        case .sheep: CGRect(x: 0, y: -12, width: 300, height: 356)
+        case .duck: CGRect(x: 0, y: -10, width: 300, height: 356)
+        case .axolotl: CGRect(x: -14, y: 0, width: 334, height: 340)
+        case .dragon: CGRect(x: -12, y: -12, width: 338, height: 356)
+        case .openBook: CGRect(x: 0, y: 34, width: 320, height: 310)
+        case .inkwell: CGRect(x: 20, y: 0, width: 294, height: 340)
         default: CGRect(x: 0, y: 0, width: 300, height: 340)
         }
     }
 
+    static let body = SVGPath.parse("M150 130C215 130 244 220 244 285Q244 330 205 330L95 330Q56 330 56 285C56 220 85 130 150 130Z")
+    static let head = SVGPath.ellipse(150, 98, 84, 68)
+
     private static let silhouettes: [Companion: Path] = {
         var all: [Companion: Path] = [:]
-        for c in allCases where c.kind == .creature {
-            let parts = [SVGPath.parse("M150 130C215 130 244 220 244 285Q244 330 205 330L95 330Q56 330 56 285C56 220 85 130 150 130Z"),
-                         SVGPath.ellipse(150, 98, 84, 68)] + c.features
+        for c in allCases where c.kind == .creature || c.kind == .object {
+            let parts = (c.kind == .creature ? [body, head] : []) + (Artwork.of(c)?.parts ?? c.features)
             all[c] = parts.dropFirst().reduce(parts[0]) { $0.union($1) }
         }
         return all

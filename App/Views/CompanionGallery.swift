@@ -25,11 +25,11 @@ struct CompanionGrid: View {
     @Query private var entries: [ReadingEntry]
     @Query private var books: [Book]
 
-    private func section(_ title: String, _ kind: Companion.Kind, _ open: Set<Companion>) -> some View {
+    private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                ForEach(Companion.allCases.filter { $0.kind == kind }) { tile($0, unlocked: open.contains($0)) }
+                ForEach(Companion.allCases.filter { kinds.contains($0.kind) }) { tile($0, unlocked: open.contains($0)) }
             }
         }
     }
@@ -37,9 +37,9 @@ struct CompanionGrid: View {
     var body: some View {
         let open = unlocked
         VStack(alignment: .leading, spacing: 28) {
-            section("Creatures", .creature, open)
-            section("Scenes", .scene, open)
-            section("Paper", .stack, open)
+            section("Creatures", [.creature], open)
+            section("Books", [.stack, .object], open)
+            section("Scenes", [.scene], open)
         }
         // Once earned, a picture stays earned even if goals change later.
         .onAppear { settings.value.unlocked.formUnion(open.map(\.rawValue)) }

@@ -42,6 +42,7 @@ enum DemoData {
 
         var s = ReadingSettings()
         s.pagesGoal = 50
+        if Demo.isUnlocked { s.unlocked = Set(Companion.allCases.map(\.rawValue)) }
         s.yearGoal = 24
         s.currentBookID = Demo.isAudio ? audio.id : main.id
         s.restDays = [Stats.dayKey(day(3), calendar)]

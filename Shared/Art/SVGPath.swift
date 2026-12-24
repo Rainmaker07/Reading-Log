@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Reads the small part of SVG path syntax the artwork uses (absolute M L H V C S Q Z).
+/// Reads the small part of SVG path syntax the artwork uses (absolute M L H V C S Q Z),
+/// plus E for an ellipse: centre x and y, radius x and y, then degrees.
 enum SVGPath {
     static func parse(_ text: String) -> Path {
         var path = Path()
@@ -42,6 +43,9 @@ enum SVGPath {
                 let b = pair(); point = pair()
                 path.addCurve(to: point, control1: a, control2: b); nextControl = b
             case "Z": path.closeSubpath()
+            case "E":
+                let center = pair(), radius = pair()
+                path.addPath(ellipse(center.x, center.y, radius.x, radius.y, degrees: number()))
             default: i += 1
             }
             control = nextControl

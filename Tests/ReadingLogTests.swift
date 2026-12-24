@@ -134,8 +134,25 @@ final class SettingsTests: XCTestCase {
 }
 
 final class ArtTests: XCTestCase {
-    func testEveryCreatureHasASilhouetteInsideItsBox() {
-        for c in Companion.allCases where c.kind == .creature {
+    func testEveryNewPictureHasArtwork() {
+        XCTAssertEqual(Companion.allCases.count, 37)
+        for c in Companion.allCases where c.kind == .object { XCTAssertNotNil(Artwork.of(c), c.title) }
+        for c in Companion.allCases {
+            guard let art = Artwork.of(c) else { continue }
+            XCTAssertFalse(art.under.isEmpty, c.title)
+            for mark in art.under + art.over { XCTAssertFalse(mark.path.isEmpty, c.title) }
+            XCTAssertEqual(art.over.isEmpty, c.kind == .object, c.title)
+        }
+    }
+
+    func testEllipseCommand() {
+        let bounds = SVGPath.parse("M0 0H1ZE50 40 20 10 90").boundingRect
+        XCTAssertEqual(bounds.maxX, 60, accuracy: 0.1)
+        XCTAssertEqual(bounds.maxY, 60, accuracy: 0.1)
+    }
+
+    func testEveryFigureHasASilhouetteInsideItsBox() {
+        for c in Companion.allCases where c.kind == .creature || c.kind == .object {
             let bounds = c.silhouette.boundingRect
             XCTAssertGreaterThan(bounds.height, 250, c.title)
             XCTAssertTrue(c.artBox.insetBy(dx: -2, dy: -2).contains(bounds), "\(c.title): \(bounds) outside \(c.artBox)")

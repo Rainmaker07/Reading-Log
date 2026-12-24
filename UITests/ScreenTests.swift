@@ -5,9 +5,9 @@ import XCTest
 final class ScreenTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ companion: String = "cat", dark: Bool = false, audio: Bool = false) -> XCUIApplication {
+    private func launch(_ companion: String = "cat", dark: Bool = false, audio: Bool = false, unlocked: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-companion", companion] + (dark ? ["-dark"] : []) + (audio ? ["-audio"] : [])
+        app.launchArguments = ["-demo", "-companion", companion] + (dark ? ["-dark"] : []) + (audio ? ["-audio"] : []) + (unlocked ? ["-unlocked"] : [])
         app.launch()
         return app
     }
@@ -122,6 +122,26 @@ final class ScreenTests: XCTestCase {
             XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 5))
             snap("30-dark-\(tab.lowercased())")
             XCTAssertLessThan(brightnessAtLeftEdge(), 0.3, "\(tab) is not dark")
+        }
+    }
+
+    func testNewPictures() {
+        var app = launch(unlocked: true)
+        XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 20))
+        app.buttons["Choose a picture"].tap()
+        XCTAssertTrue(app.buttons["companion-owl"].waitForExistence(timeout: 5))
+        for page in 1...7 {
+            snap("40-gallery-\(page)")
+            app.swipeUp()
+            sleep(1)
+        }
+        app.terminate()
+        for name in ["capybara", "hedgehog", "dragon", "bookshelf", "tea", "reef", "space"] {
+            app = launch(name)
+            XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+            sleep(1)
+            snap("41-today-\(name)")
+            app.terminate()
         }
     }
 

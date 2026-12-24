@@ -1,6 +1,6 @@
 # Reading Log
 
-An iPhone app for reading goals. A creature, a paper stack or a painted scene fills up as you read, and each book adds its own colour. Books can be print or audiobooks: it logs listening, it does not play audio. Needs iOS 26.
+An iPhone app for reading goals. A creature, a book picture or a painted scene fills up as you read, and each book adds its own colour. Books can be print or audiobooks: it logs listening, it does not play audio. Needs iOS 26.
 
 - `App` screens, `Shared` data, logic and artwork, `Widgets` widgets and the Live Activity
 - The Xcode project is generated: `brew install xcodegen && xcodegen generate`

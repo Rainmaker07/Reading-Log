@@ -11,6 +11,8 @@ enum AppGroup {
 enum Demo {
     static let isOn = ProcessInfo.processInfo.arguments.contains("-demo")
     static let isDark = isOn && ProcessInfo.processInfo.arguments.contains("-dark")
+    /// Every picture is ready to choose.
+    static let isUnlocked = isOn && ProcessInfo.processInfo.arguments.contains("-unlocked")
     /// Starts with the sample audiobook selected.
     static let isAudio = isOn && ProcessInfo.processInfo.arguments.contains("-audio")
 }

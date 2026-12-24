@@ -116,7 +116,7 @@ struct TodayView: View {
                             .padding(.horizontal, -60)
                             .offset(y: 60)
                     }
-                    picture.padding(.top, 84).padding(.horizontal, 36).offset(x: companion.artBox.width > 300 ? 8 : 0)
+                    picture.padding(.top, 84).padding(.horizontal, 36).offset(x: companion.kind == .creature && companion.artBox.width > 300 ? 8 : 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .contentShape(.rect)
