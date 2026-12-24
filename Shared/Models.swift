@@ -110,3 +110,25 @@ final class ReadingEntry {
                   color: CoverColor(rawValue: book?.colorRaw ?? colorRaw) ?? .tomato, isAudio: isAudio)
     }
 }
+
+extension ReadingEntry {
+    /// Every entry with its book, loaded together instead of one book at a time.
+    static var withBooks: FetchDescriptor<ReadingEntry> {
+        var all = FetchDescriptor<ReadingEntry>()
+        all.relationshipKeyPathsForPrefetching = [\.book]
+        return all
+    }
+}
+
+extension Sequence where Element == Book {
+    /// Books finished in the year `date` is in, in the order they were finished.
+    func finished(inYearOf date: Date, calendar: Calendar = .current) -> [Book] {
+        guard let year = calendar.dateInterval(of: .year, for: date) else { return [] }
+        return compactMap { book -> (Date, Book)? in
+            guard book.status == .finished, let day = book.finishedAt, day >= year.start, day < year.end else { return nil }
+            return (day, book)
+        }
+        .sorted { (a: (Date, Book), b: (Date, Book)) in a.0 < b.0 }
+        .map { $0.1 }
+    }
+}

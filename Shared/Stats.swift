@@ -30,17 +30,12 @@ struct Stats {
     let settings: ReadingSettings
     let calendar: Calendar
     /// Entries by the start of their day, oldest first.
-    private var byDay: [Date: [EntryInfo]]
+    private let byDay: [Date: [EntryInfo]]
 
     init(entries: [EntryInfo], settings: ReadingSettings, calendar: Calendar = .current) {
         self.settings = settings
         self.calendar = calendar
         byDay = Dictionary(grouping: entries.sorted { $0.date < $1.date }) { calendar.startOfDay(for: $0.date) }
-    }
-
-    /// Adds an entry later than any other that day, such as a session still running.
-    mutating func add(_ entry: EntryInfo) {
-        byDay[calendar.startOfDay(for: entry.date), default: []].append(entry)
     }
 
     var entries: [EntryInfo] { byDay.values.flatMap { $0 } }
@@ -62,10 +57,11 @@ struct Stats {
         min(1, Double(total(on: day)) / Double(max(1, settings.dailyGoal)))
     }
 
-    func layers(on day: Date) -> [FillLayer] {
+    /// `running` is a session still under way, which goes on top.
+    func layers(on day: Date, running: EntryInfo? = nil) -> [FillLayer] {
         var order: [String] = []
         var sums: [String: (Double, CoverColor)] = [:]
-        for e in entries(on: day) {
+        for e in entries(on: day) + (running.map { [$0] } ?? []) {
             let amount = e.amount(settings)
             guard amount > 0 else { continue }
             // Entries of deleted books keep their own colours.
@@ -117,6 +113,18 @@ struct Stats {
             day = Self.nextDay(after: day, calendar)
         }
         return best
+    }
+
+    /// The total for each month of the year `date` is in.
+    func monthTotals(inYearOf date: Date) -> [Int] {
+        var sums = [Double](repeating: 0, count: calendar.range(of: .month, in: .year, for: date)?.count ?? 12)
+        let year = calendar.dateInterval(of: .year, for: date) ?? DateInterval()
+        for (day, entries) in byDay where day >= year.start && day < year.end {
+            let month = calendar.component(.month, from: day) - 1
+            guard sums.indices.contains(month) else { continue }
+            sums[month] += entries.reduce(0) { $0 + $1.amount(settings) }
+        }
+        return sums.map { Int($0) }
     }
 
     func fullDays() -> Int {

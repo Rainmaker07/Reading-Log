@@ -179,16 +179,15 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
     static let body = SVGPath.parse("M150 130C215 130 244 220 244 285Q244 330 205 330L95 330Q56 330 56 285C56 220 85 130 150 130Z")
     static let head = SVGPath.ellipse(150, 98, 84, 68)
 
-    private static let silhouettes: [Companion: Path] = {
-        var all: [Companion: Path] = [:]
-        for c in allCases where c.kind == .creature || c.kind == .object {
-            let parts = (c.kind == .creature ? [body, head] : []) + (Artwork.of(c)?.parts ?? c.features)
-            all[c] = parts.dropFirst().reduce(parts[0]) { $0.union($1) }
-        }
-        return all
-    }()
+    private static let silhouettes = Memo<Companion, Path> { $0.makeSilhouette() }
 
-    var silhouette: Path { Self.silhouettes[self] ?? Path() }
+    var silhouette: Path { Self.silhouettes[self] }
+
+    func makeSilhouette() -> Path {
+        guard kind == .creature || kind == .object else { return Path() }
+        let parts = (kind == .creature ? [Self.body, Self.head] : []) + (Artwork.of(self)?.parts ?? features)
+        return parts.dropFirst().reduce(parts[0]) { $0.union($1) }
+    }
 
     private var features: [Path] {
         switch self {

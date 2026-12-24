@@ -12,6 +12,7 @@ struct BookSearchView: View {
     @State private var text = ""
     @State private var results: [FoundBook] = []
     @State private var state = Phase.idle
+    @State private var searched = ""
     @State private var draft: BookDraft?
     @State private var editing: Book?
     @State private var showScanner = false
@@ -72,8 +73,8 @@ struct BookSearchView: View {
             if isSheet { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .task(id: text) { await search() }
-        .sheet(item: $draft) { draft in BookEditor(draft: draft) { if isSheet { dismiss() } } }
-        .sheet(item: $editing) { BookEditor(book: $0) }
+        .sheet(item: $draft) { draft in BookEditor(draft: draft) { if isSheet { dismiss() } }.closesForSession() }
+        .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
         .sheet(isPresented: $showScanner) {
             NavigationStack {
                 BarcodeScanner { code in showScanner = false; text = code }
@@ -84,6 +85,7 @@ struct BookSearchView: View {
                         ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showScanner = false } }
                     }
             }
+            .closesForSession()
         }
         .alert("The camera is off for Reading Log", isPresented: $cameraDenied) {
             Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
@@ -110,6 +112,8 @@ struct BookSearchView: View {
     private func search() async {
         let query = text.trimmingCharacters(in: .whitespaces)
         guard query.count >= 3 else { results = []; state = .idle; return }
+        // Coming back to this tab runs the search again, so keep what is already here.
+        guard query != searched || state != .done else { return }
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
         state = .loading
@@ -117,6 +121,7 @@ struct BookSearchView: View {
             let found = try await OpenLibrary.search(OpenLibrary.isbn(query).map { "isbn:" + $0 } ?? query)
             guard !Task.isCancelled else { return }
             results = found
+            searched = query
             state = .done
         } catch {
             guard !Task.isCancelled else { return }

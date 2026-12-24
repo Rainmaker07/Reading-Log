@@ -20,7 +20,7 @@ struct CoverView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let data, let image = UIImage(data: data) {
+            if let data, let image = CoverImages.image(data, width: width) {
                 Image(uiImage: image).resizable().scaledToFill().frame(width: width, height: width * 1.5)
             } else {
                 color.color

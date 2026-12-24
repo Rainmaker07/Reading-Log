@@ -18,20 +18,16 @@ struct Artwork {
     var under: [Mark]
     var over: [Mark]
 
-    private static let all: [Companion: Artwork] = {
-        var all: [Companion: Artwork] = [:]
-        for c in Companion.allCases {
-            guard var art = make(c) else { continue }
-            let core = c.kind == .creature ? Companion.head.union(Companion.body) : art.parts[0]
-            for i in art.under.indices where art.under[i].isBehind {
-                art.under[i].path = art.under[i].path.subtracting(core)
-            }
-            all[c] = art
+    private static let known = Memo<Companion, Artwork?> { c in
+        guard var art = Artwork.make(c) else { return nil }
+        let core = c.kind == .creature ? Companion.head.union(Companion.body) : art.parts[0]
+        for i in art.under.indices where art.under[i].isBehind {
+            art.under[i].path = art.under[i].path.subtracting(core)
         }
-        return all
-    }()
+        return art
+    }
 
-    static func of(_ companion: Companion) -> Artwork? { all[companion] }
+    static func of(_ companion: Companion) -> Artwork? { known[companion] }
 
     // MARK: Drawing helpers
 

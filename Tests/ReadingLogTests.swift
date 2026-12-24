@@ -93,9 +93,36 @@ final class StatsTests: XCTestCase {
     }
 
     func testRunningSessionAddsToTheDay() {
-        var s = stats([entry(9, 10)])
-        s.add(entry(9, 5))
-        XCTAssertEqual(s.total(on: day(9)), 15)
+        let book = UUID()
+        let s = stats([entry(9, 10)])
+        let layers = s.layers(on: day(9), running: entry(9, 5, book: book))
+        XCTAssertEqual(layers.last?.id, book.uuidString)
+        XCTAssertEqual(layers.last?.top ?? 0, 0.3, accuracy: 0.001)
+        XCTAssertEqual(s.total(on: day(9)), 10)
+    }
+
+    func testMonthTotals() {
+        let may = EntryInfo(date: calendar.date(from: DateComponents(year: 2026, month: 5, day: 31, hour: 23))!, pages: 7, seconds: 0, color: .teal)
+        let lastYear = EntryInfo(date: calendar.date(from: DateComponents(year: 2025, month: 6, day: 9))!, pages: 90, seconds: 0, color: .teal)
+        let totals = stats([may, lastYear, entry(1, 10), entry(30, 5)]).monthTotals(inYearOf: day(9))
+        XCTAssertEqual(totals.count, 12)
+        XCTAssertEqual(totals[4], 7)
+        XCTAssertEqual(totals[5], 15)
+        XCTAssertEqual(totals.reduce(0, +), 22)
+    }
+
+    /// Three years of four entries a day should still feel instant.
+    func testALongLogStaysFast() {
+        let entries = (0..<4380).map { i in
+            EntryInfo(date: day(9).addingTimeInterval(Double(-i) * 21_600), pages: 8, seconds: 600, color: .teal)
+        }
+        let start = Date()
+        let s = stats(entries)
+        _ = (s.streak(today: day(9)), s.longestStreak(today: day(9)), s.fullDays(), s.monthTotals(inYearOf: day(9)))
+        for back in 0..<31 { _ = s.layers(on: day(9).addingTimeInterval(Double(-back) * 86_400)) }
+        let time = Date().timeIntervalSince(start)
+        print("PERF statistics for \(entries.count) entries: \(Int(time * 1000)) ms")
+        XCTAssertLessThan(time, 1)
     }
 
     func testReadingSpeed() {
@@ -143,6 +170,13 @@ final class ArtTests: XCTestCase {
             for mark in art.under + art.over { XCTAssertFalse(mark.path.isEmpty, c.title) }
             XCTAssertEqual(art.over.isEmpty, c.kind == .object, c.title)
         }
+    }
+
+    func testOutlineCost() {
+        func time(_ work: () -> Void) -> Int { let start = Date(); work(); return Int(Date().timeIntervalSince(start) * 1000) }
+        let all = time { for c in Companion.allCases { _ = c.makeSilhouette() } }
+        let one = time { _ = Companion.cat.makeSilhouette() }
+        print("PERF outlines: all \(all) ms, one \(one) ms")
     }
 
     func testEllipseCommand() {
@@ -216,6 +250,29 @@ final class ActionTests: XCTestCase {
         XCTAssertEqual(b.status, .reading)
         XCTAssertNil(b.finishedAt)
         XCTAssertEqual(b.currentPage, 95)
+    }
+
+    func testFinishedThisYearInOrder() {
+        let now = Date()
+        let books = [0.0, -60, -400 * 86_400].map { offset in
+            let b = book(100)
+            b.status = .finished
+            b.finishedAt = now.addingTimeInterval(offset)
+            return b
+        }
+        // A minute ago may be last year just after New Year.
+        let found = books.finished(inYearOf: now)
+        XCTAssertEqual(found.last?.id, books[0].id)
+        XCTAssertFalse(found.contains { $0.id == books[2].id })
+    }
+
+    func testRaisingAGoalKeepsEarnedPictures() {
+        var settings = ReadingSettings()
+        settings.pagesGoal = 5
+        let days = (0..<2).map { EntryInfo(date: Date().addingTimeInterval(Double(-$0) * 86_400), pages: 5, seconds: 0, color: .teal) }
+        settings.keepEarned(Stats(entries: days, settings: settings), books: [])
+        settings.pagesGoal = 100
+        XCTAssertTrue(settings.earned(Stats(entries: days, settings: settings), books: []).contains(.hedgehog))
     }
 
     func testNothingToLog() {

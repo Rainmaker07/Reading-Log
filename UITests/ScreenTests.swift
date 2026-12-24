@@ -75,6 +75,23 @@ final class ScreenTests: XCTestCase {
         XCTAssertEqual(total(app), "34")
     }
 
+    /// The Lock Screen's Finish button has to work whatever is open in the app.
+    func testFinishLinkClosesAnOpenSheet() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["timer"].waitForExistence(timeout: 20))
+        app.buttons["timer"].tap()
+        XCTAssertTrue(app.buttons["Back to Today"].waitForExistence(timeout: 5))
+        app.buttons["Back to Today"].tap()
+        XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 5))
+        app.buttons["Choose a picture"].tap()
+        XCTAssertTrue(app.buttons["companion-owl"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.system.open(URL(string: "readinglog://finish")!)
+        let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
+        if ask.waitForExistence(timeout: 3) { ask.tap() }
+        XCTAssertTrue(app.buttons["pageUp"].waitForExistence(timeout: 10))
+        snap("15-finish-link")
+    }
+
     func testListening() {
         let app = launch(audio: true)
         XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
@@ -130,7 +147,7 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Choose a picture"].waitForExistence(timeout: 20))
         app.buttons["Choose a picture"].tap()
         XCTAssertTrue(app.buttons["companion-owl"].waitForExistence(timeout: 5))
-        for page in 1...7 {
+        for page in 1...4 {
             snap("40-gallery-\(page)")
             app.swipeUp()
             sleep(1)

@@ -54,7 +54,7 @@ struct LogProvider: TimelineProvider {
     @MainActor static func load() -> LogEntry {
         let context = ModelContext(Store.container)
         var e = LogEntry(date: Date(), settings: SettingsStore.load())
-        e.entries = ((try? context.fetch(FetchDescriptor<ReadingEntry>())) ?? []).map(\.info)
+        e.entries = ((try? context.fetch(ReadingEntry.withBooks)) ?? []).map(\.info)
         if let book = Store.currentBook(in: context, settings: e.settings) {
             e.bookTitle = book.title
             e.bookPage = book.currentPage
@@ -62,9 +62,9 @@ struct LogProvider: TimelineProvider {
             e.bookPosition = book.audioPosition
             e.bookColor = book.color
         }
-        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
-        e.shelf = books.filter { $0.status == .finished && $0.finishedAt.map { Calendar.current.isDate($0, equalTo: e.date, toGranularity: .year) } == true }
-            .sorted { ($0.finishedAt ?? .distantPast) < ($1.finishedAt ?? .distantPast) }.map(\.color)
+        let finished = BookStatus.finished.rawValue
+        let books = (try? context.fetch(FetchDescriptor<Book>(predicate: #Predicate<Book> { $0.statusRaw == finished }))) ?? []
+        e.shelf = books.finished(inYearOf: e.date).map(\.color)
         return e
     }
 }

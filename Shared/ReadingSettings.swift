@@ -1,6 +1,5 @@
 import Foundation
 import Combine
-import WidgetKit
 
 enum GoalUnit: String, CaseIterable, Codable, Identifiable {
     case pages, minutes
@@ -78,6 +77,6 @@ final class SettingsStore: ObservableObject {
     private func save() {
         guard !Demo.isOn, let data = try? JSONEncoder().encode(value) else { return }
         AppGroup.defaults.set(data, forKey: Self.key)
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetRefresh.request()
     }
 }

@@ -3,7 +3,7 @@ import SwiftData
 
 struct GoalsView: View {
     @EnvironmentObject private var settings: SettingsStore
-    @Query private var entries: [ReadingEntry]
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @Query(sort: \Book.addedAt) private var books: [Book]
     @State private var showEdit = false
     @State private var editing: Book?
@@ -13,8 +13,7 @@ struct GoalsView: View {
     var body: some View {
         let now = Date()
         let stats = Stats(entries: entries.map(\.info), settings: settings.value)
-        let done = books.filter { b in b.status == .finished && b.finishedAt.map { calendar.isDate($0, equalTo: now, toGranularity: .year) } == true }
-            .sorted { ($0.finishedAt ?? .distantPast) < ($1.finishedAt ?? .distantPast) }
+        let done = books.finished(inYearOf: now, calendar: calendar)
         let dated = books.filter { $0.status == .reading && $0.targetDate != nil }
         NavigationStack {
             ScrollView {
@@ -29,9 +28,13 @@ struct GoalsView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Goals")
-            .toolbar { Button("Edit goals", systemImage: "slider.horizontal.3") { showEdit = true } }
-            .sheet(isPresented: $showEdit) { GoalEditor() }
-            .sheet(item: $editing) { BookEditor(book: $0) }
+            .toolbar { Button("Edit goals", systemImage: "slider.horizontal.3") {
+                // Raising a goal must not take away pictures already earned.
+                settings.value.keepEarned(stats, books: books)
+                showEdit = true
+            } }
+            .sheet(isPresented: $showEdit) { GoalEditor().closesForSession() }
+            .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
         }
     }
 

@@ -7,9 +7,9 @@ struct SessionView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var session: SessionManager
     @Environment(\.dismiss) private var dismiss
-    @Query private var entries: [ReadingEntry]
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @Query private var books: [Book]
-    @State private var showLog = false
+    @State private var logging: Book?
     @State private var confirmDiscard = false
     @State private var finished: Book?
     @State private var saved = false
@@ -17,16 +17,17 @@ struct SessionView: View {
 
     private var book: Book? { books.first { $0.id == session.state?.bookID } }
 
-    private func layers(at now: Date, elapsed: TimeInterval, stats: Stats) -> [FillLayer] {
+    private func layers(at now: Date, elapsed: TimeInterval, stats: Stats, speed: Double?) -> [FillLayer] {
         guard let book else { return stats.layers(on: now) }
-        let pages = book.isAudio ? 0 : Int(elapsed / 3600 * (stats.pagesPerHour() ?? 40))
-        var preview = stats
-        preview.add(EntryInfo(date: now, pages: pages, seconds: Int(elapsed), bookID: book.id, color: book.color, isAudio: book.isAudio))
-        return preview.layers(on: now)
+        let pages = book.isAudio ? 0 : Int(elapsed / 3600 * (speed ?? 40))
+        return stats.layers(on: now, running: EntryInfo(date: now, pages: pages, seconds: Int(elapsed), bookID: book.id,
+                                                        color: book.color, isAudio: book.isAudio))
     }
 
     var body: some View {
         let stats = Stats(entries: entries.map(\.info), settings: settings.value)
+        // Worked out here, as everything inside the timeline runs every second.
+        let speed = stats.pagesPerHour()
         TimelineView(.periodic(from: .now, by: 1)) { time in
             let elapsed = session.state?.elapsed(at: time.date) ?? 0
             VStack(spacing: 24) {
@@ -41,12 +42,12 @@ struct SessionView: View {
                         .glassEffect(.regular.interactive(), in: .circle)
                         .accessibilityLabel("Discard session")
                 }
-                picture(layers(at: time.date, elapsed: elapsed, stats: stats))
+                picture(layers(at: time.date, elapsed: elapsed, stats: stats, speed: speed))
                 VStack(spacing: 6) {
                     Text(elapsed.clock)
                         .font(.system(size: 76, weight: .bold, design: .rounded)).monospacedDigit()
                         .minimumScaleFactor(0.6).lineLimit(1)
-                    Text(hint(elapsed, stats)).foregroundStyle(.white.opacity(0.85))
+                    Text(hint(elapsed, speed)).foregroundStyle(.white.opacity(0.85))
                 }
                 HStack(spacing: 12) {
                     Button { session.toggle() } label: {
@@ -74,12 +75,12 @@ struct SessionView: View {
         .confirmationDialog("Discard this session?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { session.end(); close() }
         } message: { Text("The time won't be added to your log.") }
-        .sheet(isPresented: $showLog, onDismiss: afterLog) {
-            if let book {
-                LogSheet(book: book, seconds: Int(session.state?.elapsed(at: Date()) ?? 0)) { done in
-                    saved = true
-                    justFinished = done
-                }
+        .sheet(item: $logging, onDismiss: afterLog) { book in
+            LogSheet(book: book, seconds: Int(session.state?.elapsed(at: Date()) ?? 0)) { done in
+                saved = true
+                justFinished = done
+                // Straight away, so closing the app now can't log the session twice.
+                session.end()
             }
         }
         .alert("You finished \(finished?.title ?? "your book")!", isPresented: Binding(get: { finished != nil }, set: { _ in })) {
@@ -100,28 +101,27 @@ struct SessionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func hint(_ elapsed: TimeInterval, _ stats: Stats) -> String {
+    private func hint(_ elapsed: TimeInterval, _ speed: Double?) -> String {
         guard session.state?.isRunning == true else { return "Paused" }
         if let book, book.isAudio {
             let place = min(book.audioLength, book.audioPosition + Int(elapsed * book.speed))
             return "About \(place.hoursMinutes) of \(book.audioLength.hoursMinutes) at \(book.speed.formatted())×"
         }
-        guard let speed = stats.pagesPerHour(), elapsed >= 60 else { return "Enjoy your book" }
+        guard let speed, elapsed >= 60 else { return "Enjoy your book" }
         return "About \(Int(elapsed / 3600 * speed).of("page")) at your usual speed"
     }
 
     private func finish() {
         finishRequested = false
-        guard book != nil else { session.end(); close(); return }
+        guard let book else { session.end(); close(); return }
         session.pause()
-        showLog = true
+        logging = book
     }
 
     /// Runs once the sheet has gone, so the alert has somewhere to appear.
     private func afterLog() {
         guard saved else { return }
         saved = false
-        session.end()
         if let justFinished { finished = justFinished } else { close() }
     }
 

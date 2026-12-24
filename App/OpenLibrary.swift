@@ -50,7 +50,7 @@ enum OpenLibrary {
             URLQueryItem(name: "limit", value: "20"),
             URLQueryItem(name: "fields", value: "key,title,author_name,number_of_pages_median,first_publish_year,cover_i"),
         ]
-        let (data, response) = try await URLSession.shared.data(from: parts.url!)
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: parts.url!, timeoutInterval: 15))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try decode(data)
     }

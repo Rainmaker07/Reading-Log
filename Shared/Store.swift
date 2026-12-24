@@ -107,6 +107,21 @@ enum ReadingActions {
 
     static func save(_ context: ModelContext) {
         do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
-        WidgetCenter.shared.reloadAllTimelines()
+        WidgetRefresh.request()
+    }
+}
+
+/// Saving the log and the settings together should refresh the widgets once.
+@MainActor
+enum WidgetRefresh {
+    private static var isWaiting = false
+
+    static func request() {
+        guard !isWaiting else { return }
+        isWaiting = true
+        Task {
+            isWaiting = false
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 }

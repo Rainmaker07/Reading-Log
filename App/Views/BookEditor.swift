@@ -208,6 +208,7 @@ struct BookEditor: View {
         let target = book ?? Book(title: "", author: "", totalPages: 0, color: draft.color)
         if book == nil { context.insert(target) }
         let wasFinished = target.status == .finished
+        let wasReading = book != nil && target.status == .reading
         target.title = draft.title.trimmingCharacters(in: .whitespaces)
         target.author = draft.author
         target.totalPages = draft.pageCount
@@ -236,7 +237,8 @@ struct BookEditor: View {
             target.finishedAt = nil
         }
         target.targetDate = draft.hasTarget && target.status == .reading ? draft.target : nil
-        if book == nil, target.status == .reading { settings.value.currentBookID = target.id }
+        // Starting a book makes it the one the quick buttons add to.
+        if !wasReading, target.status == .reading { settings.value.currentBookID = target.id }
         ReadingActions.save(context)
         // Saved before the cover arrived, so let it follow.
         if book == nil, draft.coverData == nil, let found = draft.found {

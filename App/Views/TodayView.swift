@@ -8,7 +8,7 @@ struct TodayView: View {
     @EnvironmentObject private var session: SessionManager
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
-    @Query private var entries: [ReadingEntry]
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @Query(sort: \Book.addedAt, order: .reverse) private var books: [Book]
 
     @State private var today = Date()
@@ -46,7 +46,7 @@ struct TodayView: View {
                 }
                 .foregroundStyle(theme.lowerText)
                 .accessibilityElement(children: .contain)
-                quickAdd
+                quickAdd(canUndo: !stats.entries(on: today).isEmpty)
                 bookRow
             }
             .padding(.horizontal, 20)
@@ -61,10 +61,10 @@ struct TodayView: View {
         .environment(\.colorScheme, .light)
         .sensoryFeedback(.impact(weight: .light), trigger: total)
         .sensoryFeedback(.success, trigger: total >= settings.value.dailyGoal) { _, now in now }
-        .sheet(isPresented: $showGallery) { CompanionGallery() }
-        .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) } }
+        .sheet(isPresented: $showGallery) { CompanionGallery().closesForSession() }
+        .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
         .sheet(item: $logging, onDismiss: { finished = justFinished; justFinished = nil }) { book in
-            LogSheet(book: book, seconds: nil) { justFinished = $0 }
+            LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
         }
         .finishedAlert($finished)
         .onChange(of: scenePhase) { if scenePhase == .active { today = Date() } }
@@ -127,12 +127,12 @@ struct TodayView: View {
         .accessibilityIdentifier("hero")
     }
 
-    private var quickAdd: some View {
+    private func quickAdd(canUndo: Bool) -> some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
                 roundButton { ReadingActions.undoLast(in: context) } label: { Image(systemName: "arrow.uturn.backward") }
                     .accessibilityLabel("Undo last entry")
-                    .disabled(!entries.contains { Calendar.current.isDate($0.date, inSameDayAs: today) })
+                    .disabled(!canUndo)
                 let audio = current?.isAudio == true
                 let unit = audio ? "minutes of listening" : settings.value.unit.title.lowercased()
                 ForEach(settings.value.quickAmounts(audio: audio), id: \.self) { amount in

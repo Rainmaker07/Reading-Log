@@ -43,8 +43,12 @@ struct RootView: View {
         }
         .onOpenURL { url in
             guard session.state != nil else { return }
-            finishRequested = url.host() == "finish"
-            showSession = true
+            let finish = url.host() == "finish"
+            if showSession { finishRequested = finish; return }
+            Sheets.shared.closeAll {
+                finishRequested = finish
+                showSession = true
+            }
         }
     }
 }

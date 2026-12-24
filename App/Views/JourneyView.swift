@@ -6,7 +6,7 @@ struct JourneyView: View {
     struct Day: Identifiable { var date: Date; var id: Date { date } }
 
     @EnvironmentObject private var settings: SettingsStore
-    @Query private var entries: [ReadingEntry]
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @Query private var books: [Book]
     @State private var span = Span.month
     @State private var anchor = Date()
@@ -53,7 +53,7 @@ struct JourneyView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Journey")
-            .sheet(item: $selected) { DayDetail(day: $0.date) }
+            .sheet(item: $selected) { DayDetail(day: $0.date).closesForSession() }
         }
     }
 
@@ -104,10 +104,8 @@ struct JourneyView: View {
     }
 
     private func yearBars(_ stats: Stats) -> some View {
-        let months = (0..<12).compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
-        let sums = months.map { m in
-            Int(stats.entries.filter { calendar.isDate($0.date, equalTo: m, toGranularity: .month) }.reduce(0) { $0 + $1.amount(settings.value) })
-        }
+        let sums = stats.monthTotals(inYearOf: anchor)
+        let months = sums.indices.compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
         let top = max(1, sums.max() ?? 1)
         return HStack(alignment: .bottom, spacing: 6) {
             ForEach(Array(months.enumerated()), id: \.offset) { i, month in
@@ -148,17 +146,21 @@ struct JourneyView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func stackMessage(isEmpty: Bool, height: Double, next: StackMilestone?) -> String {
+        if isEmpty { return "Finish a book to start this year's stack." }
+        guard let next else { return "of books this year, more or less. Your stack is taller than a house!" }
+        return "of books this year, more or less. \(max(1, Int((next.height - height).rounded(.up)))) cm more and your stack is as tall as \(next.name)."
+    }
+
     private var stackCard: some View {
-        let done = books.filter { b in b.status == .finished && b.finishedAt.map { calendar.isDate($0, equalTo: Date(), toGranularity: .year) } == true }
-            .sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) }
+        let done = Array(books.finished(inYearOf: Date(), calendar: calendar).reversed())
         let thickness = done.map { 0.3 + Double($0.stackPages) * 0.005 }
         let height = thickness.reduce(0, +)
-        let next = StackMilestone.all.first { $0.height > height } ?? StackMilestone.all[StackMilestone.all.count - 1]
+        let next = StackMilestone.all.first { $0.height > height }
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(Int(height)) cm").font(.system(size: 34, weight: .heavy, design: .rounded))
-                Text(done.isEmpty ? "Finish a book to start this year's stack."
-                     : "of books this year, more or less. \(max(1, Int((next.height - height).rounded(.up)))) cm more and your stack is as tall as \(next.name).")
+                Text(stackMessage(isEmpty: done.isEmpty, height: height, next: next))
                     .font(.subheadline)
                 Spacer(minLength: 0)
             }

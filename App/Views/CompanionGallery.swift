@@ -22,7 +22,7 @@ struct CompanionGrid: View {
     var onPick: () -> Void = {}
 
     @EnvironmentObject private var settings: SettingsStore
-    @Query private var entries: [ReadingEntry]
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @Query private var books: [Book]
 
     private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>) -> some View {
@@ -35,23 +35,14 @@ struct CompanionGrid: View {
     }
 
     var body: some View {
-        let open = unlocked
+        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
+        let open = settings.value.earned(stats, books: books)
         VStack(alignment: .leading, spacing: 28) {
             section("Creatures", [.creature], open)
             section("Books", [.stack, .object], open)
             section("Scenes", [.scene], open)
         }
-        // Once earned, a picture stays earned even if goals change later.
-        .onAppear { settings.value.unlocked.formUnion(open.map(\.rawValue)) }
-    }
-
-    private var unlocked: Set<Companion> {
-        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
-        let full = stats.fullDays(), streak = stats.longestStreak(today: Date())
-        let done = books.filter { $0.status == .finished }.count
-        return Set(Companion.allCases.filter {
-            settings.value.unlocked.contains($0.rawValue) || $0.isUnlocked(fullDays: full, longestStreak: streak, books: done)
-        })
+        .onAppear { settings.value.keepEarned(stats, books: books) }
     }
 
     private func sample(_ c: Companion) -> [FillLayer] {
@@ -89,5 +80,20 @@ struct CompanionGrid: View {
         .accessibilityLabel("\(c.title), \(unlocked ? "ready" : "locked. \(c.unlockHint)")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("companion-\(c.rawValue)")
+    }
+}
+
+extension ReadingSettings {
+    func earned(_ stats: Stats, books: [Book]) -> Set<Companion> {
+        let full = stats.fullDays(), streak = stats.longestStreak(today: Date())
+        let done = books.filter { $0.status == .finished }.count
+        return Set(Companion.allCases.filter {
+            unlocked.contains($0.rawValue) || $0.isUnlocked(fullDays: full, longestStreak: streak, books: done)
+        })
+    }
+
+    /// Once earned, a picture stays earned even if goals change later.
+    mutating func keepEarned(_ stats: Stats, books: [Book]) {
+        unlocked.formUnion(earned(stats, books: books).map(\.rawValue))
     }
 }

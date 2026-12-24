@@ -29,8 +29,8 @@ struct LibraryView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Library")
             .toolbar { Button("Add a book", systemImage: "plus") { showAdd = true } }
-            .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) } }
-            .sheet(item: $editing) { BookEditor(book: $0) }
+            .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
+            .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
         }
     }
 
