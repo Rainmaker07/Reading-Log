@@ -66,8 +66,13 @@ import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.GoalUnit
 
-/** Soft panels that suit every ground: lighter on a light one, darker on a dark one. */
-val Theme.panel: Color get() = if (isLowerDark) Color.Black.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.5f)
+/** Soft panels that suit every ground: lighter on a light one, darker on a dark or a white one. */
+val Theme.panel: Color
+    get() = when {
+        isLowerDark -> Color.Black.copy(alpha = 0.25f)
+        lower == 0xFFFFFF -> Color.Black.copy(alpha = 0.07f)
+        else -> Color.White.copy(alpha = 0.5f)
+    }
 val Theme.onLower: Color get() = if (isLowerDark) Color.White else Ink
 
 @Composable

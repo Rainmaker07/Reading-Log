@@ -15,7 +15,7 @@ adb="$ANDROID_HOME/platform-tools/adb"
 phone=$!
 trap 'tail -40 emulator.log; kill $phone 2> /dev/null || true' EXIT
 # Compile while the phone starts.
-gradle --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+gradle --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
 for _ in $(seq 150); do
   kill -0 $phone || { echo "::error::The emulator stopped"; exit 1; }
   [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break
@@ -23,3 +23,13 @@ for _ in $(seq 150); do
 done
 "$adb" shell getprop ro.build.version.release
 gradle --console=plain :app:connectedDebugAndroidTest
+
+# The version people install is shrunk, which can break it, so see that it starts too.
+app=com.rainmaker07.readinglog
+"$adb" install -r app/build/outputs/apk/release/app-release.apk
+"$adb" logcat -c
+"$adb" shell am start -W -n "$app/$app.ui.MainActivity"
+sleep 5
+mkdir -p app/build/reports
+"$adb" exec-out screencap -p > app/build/reports/installed.png
+"$adb" shell pidof "$app" || { "$adb" logcat -d -b crash; echo "::error::The installed app closed itself"; exit 1; }

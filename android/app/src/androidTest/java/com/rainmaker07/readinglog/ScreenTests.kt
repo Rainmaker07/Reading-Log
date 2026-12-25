@@ -40,6 +40,8 @@ class ScreenTests {
 
     private fun snap(name: String) {
         screen.waitForIdle()
+        // The opening screen fades out over the app, which the test rule doesn't know about.
+        Thread.sleep(1000)
         val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         val image = instrumentation.uiAutomation.takeScreenshot() ?: return
         File(folder).mkdirs()

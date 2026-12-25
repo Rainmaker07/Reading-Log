@@ -63,7 +63,8 @@ private fun Shelf(model: AppModel, title: String, books: List<Book>) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleLarge)
         LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(books, { it.id }) { book ->
+            // No keys: with them the row stays at the old first book and hides a newly added one.
+            items(books) { book ->
                 Column(
                     Modifier.width(112.dp).clickable { model.open(Screen.EditBook(BookDraft.of(book), book.id)) }
                         .semantics(mergeDescendants = true) { contentDescription = "${book.title}, ${book.author}" },

@@ -244,7 +244,7 @@ fun CoverView(title: String, author: String, color: CoverColor, image: Bitmap?, 
                     style = TextStyle(fontSize = unit * 0.13f, lineHeight = unit * 0.155f, fontWeight = FontWeight.Bold),
                 )
                 Text(
-                    author, color = color.onColor, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    author, Modifier.padding(end = if (isAudio) width * 0.2f else 0.dp), color = color.onColor, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(fontSize = unit * 0.095f, lineHeight = unit * 0.115f),
                 )
             }

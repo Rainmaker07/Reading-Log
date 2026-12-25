@@ -97,12 +97,12 @@ class StatsTest {
 }
 
 class ActionTest {
-    private val now = at(day(9))
+    private val noon = at(day(9))
     private val book = Book("emma", "Emma", "", 100, 10, CoverColor.TEAL, addedAt = 1)
     private val audio = book.copy(id = "audio", format = BookFormat.AUDIO, totalPages = 0, currentPage = 0, audioLength = 3600, audioPosition = 600, speed = 1.5)
     private val log = Log(listOf(book, audio), settings = ReadingSettings(currentBookId = "emma"))
 
-    private fun Log.add(id: String?, pages: Int = 0, seconds: Int = 0, advance: Int = 0, date: Long = now, now: Long = this@ActionTest.now) =
+    private fun Log.add(id: String?, pages: Int = 0, seconds: Int = 0, advance: Int = 0, date: Long = noon, now: Long = noon) =
         logging(book(id), pages, seconds, advance, date = date, now = now, zone = utc)
 
     @Test fun loggingMovesTheBookAndUndoRestoresIt() {
@@ -122,7 +122,7 @@ class ActionTest {
     }
 
     @Test fun listeningMovesTheAudiobook() {
-        val quick = log.copy(settings = log.settings.copy(currentBookId = "audio")).quickAdding(10, now, utc)!!
+        val quick = log.copy(settings = log.settings.copy(currentBookId = "audio")).quickAdding(10, noon, utc)!!
         assertEquals(1500, quick.first.book("audio")!!.audioPosition)
         assertEquals(600, quick.second.seconds)
         val (done, entry) = log.add("audio", seconds = 60, advance = 9999)!!
@@ -132,13 +132,13 @@ class ActionTest {
 
     @Test fun nothingToLog() {
         assertNull(log.add("emma"))
-        assertNull(Log().quickAdding(5, now, utc))
-        assertEquals(300, Log(settings = ReadingSettings(unit = GoalUnit.MINUTES)).quickAdding(5, now, utc)!!.second.seconds)
+        assertNull(Log().quickAdding(5, noon, utc))
+        assertEquals(300, Log(settings = ReadingSettings(unit = GoalUnit.MINUTES)).quickAdding(5, noon, utc)!!.second.seconds)
     }
 
     @Test fun undoTakesBackWhatWasLoggedLastEvenIfItIsForEarlier() {
-        val first = log.add("emma", 5, date = at(day(9), 11), now = now)!!.first
-        val second = first.add("emma", 7, date = at(day(9), 8), now = now + 1000)!!.first
+        val first = log.add("emma", 5, date = at(day(9), 11), now = noon)!!.first
+        val second = first.add("emma", 7, date = at(day(9), 8), now = noon + 1000)!!.first
         assertEquals(listOf(5), second.undoingLast(day(9), utc).entries.map { it.pages })
         assertEquals(second, second.undoingLast(day(10), utc))
     }
