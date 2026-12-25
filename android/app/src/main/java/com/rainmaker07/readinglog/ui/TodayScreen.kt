@@ -113,7 +113,8 @@ fun TodayScreen(model: AppModel) {
 @Composable
 private fun Header(model: AppModel) {
     val streak = model.stats.streak(model.today)
-    val glass = Color.White.copy(alpha = 0.6f)
+    val isOnWhite = model.log.settings.picture.theme.ground == 0xFFFFFF
+    val glass = if (isOnWhite) Color.Black.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.6f)
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f)) {
             Text("Today", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Ink)
