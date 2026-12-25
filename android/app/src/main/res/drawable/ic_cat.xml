@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reading cat, from the same shapes as Artwork.kt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="540"
+    android:viewportHeight="540">
+    <group android:scaleX="0.86" android:scaleY="0.86" android:translateX="141" android:translateY="124">
+        <path android:fillColor="#F2553D" android:pathData="M72 84L78 16Q80 5 90 12L138 44ZM228 84L222 16Q220 5 210 12L162 44Z" />
+        <path android:fillColor="#159A94" android:pathData="M150 130C215 130 244 220 244 285Q244 330 205 330L95 330Q56 330 56 285C56 220 85 130 150 130Z" />
+        <path android:fillColor="#F2553D" android:pathData="M66 98A84 68 0 1 0 234 98A84 68 0 1 0 66 98Z" />
+        <path android:fillColor="#FFFFFF" android:strokeColor="#1D1D1F" android:strokeWidth="6" android:pathData="M90 98A25 25 0 1 0 140 98A25 25 0 1 0 90 98ZM160 98A25 25 0 1 0 210 98A25 25 0 1 0 160 98Z" />
+        <path android:strokeColor="#1D1D1F" android:strokeWidth="6" android:pathData="M140 95Q150 87 160 95" />
+        <path android:fillColor="#1D1D1F" android:pathData="M110 106A9 9 0 1 0 128 106A9 9 0 1 0 110 106ZM172 106A9 9 0 1 0 190 106A9 9 0 1 0 172 106ZM143 126Q150 122 157 126Q155 134 150 134Q145 134 143 126Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M150 226L84 206L78 212L78 274L150 294L222 274L222 212L216 206Z" />
+        <path android:fillColor="#2F6FDE" android:pathData="M150 234L76 214L76 278L150 298Z" />
+        <path android:fillColor="#2459B2" android:pathData="M150 234L224 214L224 278L150 298Z" />
+    </group>
+</vector>

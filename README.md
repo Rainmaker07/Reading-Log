@@ -6,6 +6,14 @@ An iPhone app for reading goals. A creature, a book picture or a painted scene f
 - The Xcode project is generated: `brew install xcodegen && xcodegen generate`
 - Launch with `-demo` for sample data that is never saved
 
+## Android
+
+This branch also holds the Android app, in `android`. It is a separate app in Kotlin and Jetpack Compose with the same pictures, goals and rules, and it needs Android 8 or later. It has no widgets, timer notification or barcode scanner yet.
+
+- `model` rules and statistics, `art` pictures, `data` storage and book search, `ui` screens
+- Pushing here builds nothing. A build starts only when `android/BUILD` is added or changed, and leaves an APK on the workflow run
+- `ANDROID_KEY` (a base64 keystore with the alias `readinglog`) and `ANDROID_KEY_PASSWORD` sign the app. Without them, each build has to be installed from scratch
+
 ## TestFlight
 
 Every push runs the tests on a GitHub Mac runner. If they pass, the build is signed and uploaded for internal testers once these repository secrets exist:

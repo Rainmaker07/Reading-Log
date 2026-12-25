@@ -1,0 +1,174 @@
+package com.rainmaker07.readinglog.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.core.view.WindowCompat
+import com.rainmaker07.readinglog.BuildConfig
+import com.rainmaker07.readinglog.art.Ink
+import com.rainmaker07.readinglog.art.rgb
+import com.rainmaker07.readinglog.data.SampleLog
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.ZonedDateTime
+
+class MainActivity : ComponentActivity() {
+    private val model: AppModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // Test builds can open with sample data: the extra names a picture.
+        if (BuildConfig.DEBUG) intent.getStringExtra("sample")?.let { model.showSample(SampleLog.make(it, intent.getBooleanExtra("audio", false))) }
+        setContent {
+            ReadingLogTheme {
+                val hasDarkIcons = hasDarkStatusIcons(model)
+                SideEffect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = hasDarkIcons }
+                Root(model)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.refreshDay()
+    }
+}
+
+/** The clock and battery have to be readable on whatever is at the top of the screen. */
+@Composable
+private fun hasDarkStatusIcons(model: AppModel): Boolean {
+    val top = model.screens.lastOrNull()
+    return when {
+        top == Screen.Reading -> false
+        top == Screen.AddBook -> !model.log.settings.picture.theme.isLowerDark
+        top == null && model.tab == Tab.TODAY -> true
+        else -> !isSystemInDarkTheme()
+    }
+}
+
+@Composable
+private fun Root(model: AppModel) {
+    LaunchedEffect(model.today, model.zone) {
+        // The day changes even if the app is left open.
+        val now = ZonedDateTime.now(model.zone)
+        val midnight = now.toLocalDate().plusDays(1).atStartOfDay(model.zone)
+        delay(Duration.between(now, midnight).toMillis() + 500)
+        model.refreshDay()
+    }
+    BackHandler(enabled = model.screens.isNotEmpty() || model.tab != Tab.TODAY) {
+        if (model.screens.isNotEmpty()) model.back() else model.tab = Tab.TODAY
+    }
+    Box(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize().hiddenIf(model.screens.isNotEmpty()), color = MaterialTheme.colorScheme.background) {
+            Column {
+                Box(Modifier.weight(1f)) {
+                    when (model.tab) {
+                        Tab.TODAY -> TodayScreen(model)
+                        Tab.GOALS -> GoalsScreen(model)
+                        Tab.JOURNEY -> JourneyScreen(model)
+                        Tab.LIBRARY -> LibraryScreen(model)
+                        Tab.SEARCH -> SearchScreen(model)
+                    }
+                }
+                Tabs(model)
+            }
+        }
+        // Everything stays in place underneath, so going back finds it as it was.
+        model.screens.forEachIndexed { i, screen ->
+            key(i, screen) {
+                val isShown = remember { MutableTransitionState(false).apply { targetState = true } }
+                AnimatedVisibility(isShown, Modifier.hiddenIf(i < model.screens.lastIndex), enter = slideInVertically { it / 6 } + fadeIn()) {
+                    when (screen) {
+                        Screen.Reading -> SessionScreen(model)
+                        is Screen.LogPlace -> LogScreen(model, screen)
+                        Screen.Gallery -> GalleryScreen(model)
+                        Screen.AddBook -> AddBookScreen(model)
+                        is Screen.EditBook -> BookEditor(model, screen)
+                        Screen.EditGoals -> GoalEditor(model)
+                        is Screen.DayDetail -> DayScreen(model, screen.day)
+                    }
+                }
+            }
+        }
+    }
+    model.finished?.let { title ->
+        Notice("You finished $title!", "It now has its own spine on this year's shelf.", "Put it on the shelf") { model.finished = null }
+    }
+    model.problem?.let { problem -> Notice("Not saved", problem, "OK") { model.problem = null } }
+}
+
+/** Covered screens are not read out by TalkBack. */
+private fun Modifier.hiddenIf(isCovered: Boolean) = if (isCovered) clearAndSetSemantics {} else this
+
+@Composable
+private fun Notice(title: String, text: String, button: String, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = { TextButton(onDismiss) { Text(button) } },
+)
+
+@Composable
+private fun Tabs(model: AppModel) {
+    // On Today the bar carries on the colour of the picture's ground.
+    val theme = model.log.settings.picture.theme.takeIf { model.tab == Tab.TODAY }
+    val onBar = when {
+        theme == null -> MaterialTheme.colorScheme.onSurface
+        theme.isLowerDark -> Color.White
+        else -> Ink
+    }
+    val colors = if (theme == null) NavigationBarItemDefaults.colors() else NavigationBarItemDefaults.colors(
+        selectedIconColor = onBar, selectedTextColor = onBar, unselectedIconColor = onBar.copy(alpha = 0.8f),
+        unselectedTextColor = onBar.copy(alpha = 0.8f), indicatorColor = if (theme.isLowerDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.55f),
+    )
+    NavigationBar(containerColor = theme?.let { rgb(it.lower) } ?: MaterialTheme.colorScheme.surfaceContainer) {
+        for (tab in Tab.entries) {
+            val (title, icon) = when (tab) {
+                Tab.TODAY -> "Today" to Icons.AutoMirrored.Filled.MenuBook
+                Tab.GOALS -> "Goals" to Icons.Filled.TrackChanges
+                Tab.JOURNEY -> "Journey" to Icons.Filled.CalendarMonth
+                Tab.LIBRARY -> "Library" to Icons.AutoMirrored.Filled.LibraryBooks
+                Tab.SEARCH -> "Search" to Icons.Filled.Search
+            }
+            NavigationBarItem(
+                selected = model.tab == tab, onClick = { model.tab = tab },
+                icon = { Icon(icon, null) }, label = { Text(title, maxLines = 1) }, colors = colors,
+            )
+        }
+    }
+}

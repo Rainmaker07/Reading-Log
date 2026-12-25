@@ -1,0 +1,144 @@
+package com.rainmaker07.readinglog.model
+
+import com.rainmaker07.readinglog.art.Picture
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+data class EntryInfo(
+    val day: LocalDate,
+    /** The exact moment, for ordering within the day. */
+    val time: Long,
+    val pages: Int,
+    val seconds: Int,
+    val bookId: String?,
+    val color: CoverColor,
+    val isAudio: Boolean = false,
+) {
+    fun amount(settings: ReadingSettings): Double = when {
+        settings.unit == GoalUnit.MINUTES -> seconds / 60.0
+        !isAudio -> pages.toDouble()
+        settings.countListening -> seconds / 60.0 / LISTENING_MINUTES_PER_PAGE
+        else -> 0.0
+    }
+
+    companion object {
+        /** Listening has no pages, so a page goal converts its minutes. */
+        const val LISTENING_MINUTES_PER_PAGE = 2.0
+    }
+}
+
+/** One book's share of a day. `top` is where its top edge sits, from 0 to 1. */
+data class FillLayer(val id: String, val color: CoverColor, val top: Double)
+
+/** Pure calculations, the same as in the iPhone app's Stats.swift. */
+class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
+    private val byDay: Map<LocalDate, List<EntryInfo>> = entries.sortedBy { it.time }.groupBy { it.day }
+    private val readDays: Set<LocalDate> = byDay.filterValues { day -> day.any { it.pages > 0 || it.seconds > 0 } }.keys
+
+    fun entries(day: LocalDate): List<EntryInfo> = byDay[day].orEmpty()
+
+    fun total(day: LocalDate): Int = entries(day).sumOf { it.amount(settings) }.toInt()
+
+    /** `running` is a session still under way, which goes on top. */
+    fun layers(day: LocalDate, running: EntryInfo? = null): List<FillLayer> {
+        val sums = LinkedHashMap<String, Pair<Double, CoverColor>>()
+        for (entry in entries(day) + listOfNotNull(running)) {
+            val amount = entry.amount(settings)
+            if (amount <= 0) continue
+            // Entries of deleted books keep their own colours.
+            val key = entry.bookId ?: "none${entry.color.name}"
+            sums[key] = (sums[key]?.first ?: 0.0) + amount to entry.color
+        }
+        var sum = 0.0
+        return sums.map { (key, value) ->
+            sum += value.first
+            FillLayer(key, value.second, min(1.0, sum / max(1, settings.dailyGoal)))
+        }
+    }
+
+    private fun isRestDay(day: LocalDate) = day.dayOfWeek in settings.restWeekdays || day in settings.restDays
+
+    /** Days read in a row. Planned rest days neither count nor break it, and today only counts once you have read. */
+    fun streak(today: LocalDate): Int {
+        val first = readDays.minOrNull() ?: return 0
+        var day = if (today in readDays) today else today.minusDays(1)
+        var count = 0
+        while (day >= first) {
+            if (day in readDays) count++ else if (!isRestDay(day)) break
+            day = day.minusDays(1)
+        }
+        return count
+    }
+
+    fun longestStreak(today: LocalDate): Int {
+        var day = readDays.minOrNull() ?: return 0
+        var best = 0
+        var run = 0
+        while (day <= today) {
+            if (day in readDays) best = max(best, ++run) else if (!isRestDay(day)) run = 0
+            day = day.plusDays(1)
+        }
+        return best
+    }
+
+    fun fullDays(): Int = byDay.keys.count { total(it) >= settings.dailyGoal }
+
+    /** The total for each month of a year. */
+    fun monthTotals(year: Int): List<Int> {
+        val sums = DoubleArray(12)
+        for ((day, entries) in byDay) if (day.year == year) sums[day.monthValue - 1] += entries.sumOf { it.amount(settings) }
+        return sums.map { it.toInt() }
+    }
+
+    /** Pages an hour, from sessions that recorded both. */
+    fun pagesPerHour(): Double? {
+        val both = byDay.values.flatten().filter { it.pages > 0 && it.seconds >= 60 }
+        val seconds = both.sumOf { it.seconds.toLong() }
+        return if (seconds > 0) both.sumOf { it.pages.toLong() } * 3600.0 / seconds else null
+    }
+
+    companion object {
+        fun perDay(left: Int, until: LocalDate, today: LocalDate): Int {
+            val days = ChronoUnit.DAYS.between(today, until) + 1
+            return ceil(left.toDouble() / max(1, days)).toInt()
+        }
+
+        /** Books ahead of (positive) or behind an even pace through the year. */
+        fun pace(finished: Int, goal: Int, today: LocalDate): Int =
+            finished - (goal.toDouble() * today.dayOfYear / today.lengthOfYear()).toInt()
+    }
+}
+
+/** Every picture that can be chosen. */
+fun Log.earned(stats: Stats, today: LocalDate): Set<Picture> {
+    val full = stats.fullDays()
+    val streak = stats.longestStreak(today)
+    val finished = books.count { it.status == BookStatus.FINISHED }
+    return Picture.entries.filter { it in settings.unlocked || it.isUnlocked(full, streak, finished) }.toSet()
+}
+
+/** Once earned, a picture stays earned even if goals change later. */
+fun Log.keepEarned(stats: Stats, today: LocalDate): Log =
+    copy(settings = settings.copy(unlocked = settings.unlocked + earned(stats, today)))
+
+object StackMilestone {
+    /** Rounded, everyday heights in centimetres. */
+    private val all = listOf(
+        "a robin" to 14, "a sitting cat" to 46, "a big dog" to 75, "an emperor penguin" to 110,
+        "a grown-up" to 170, "an elephant" to 320, "a giraffe" to 500, "a house" to 900,
+    )
+
+    /** How tall a pile of these books is, more or less, in centimetres. */
+    fun height(books: List<Book>): Double = books.sumOf { 0.3 + it.stackPages * 0.005 }
+
+    /** What to say under a stack this many centimetres tall. */
+    fun message(height: Double): String {
+        if (height <= 0) return "Finish a book to start this year's stack."
+        val (name, next) = all.firstOrNull { it.second > height }
+            ?: return "of books this year, more or less. Your stack is taller than a house!"
+        return "of books this year, more or less. ${max(1, ceil(next - height).toInt())} cm more and your stack is as tall as $name."
+    }
+}
