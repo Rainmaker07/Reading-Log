@@ -29,15 +29,17 @@ data class Session(
     companion object {
         fun start(book: Book, now: Long) = Session(book.id, book.title, book.isAudio, now)
 
-        fun fromJson(text: String?): Session? = try {
-            JSONObject(text ?: return null).let {
+        fun fromJson(text: String?): Session? {
+            if (text == null) return null
+            return try {
+                val json = JSONObject(text)
                 Session(
-                    it.getString("bookId"), it.optString("title"), it.optBoolean("isAudio"),
-                    if (it.has("runningSince")) it.getLong("runningSince") else null, it.optLong("before"),
+                    json.getString("bookId"), json.optString("title"), json.optBoolean("isAudio"),
+                    if (json.has("runningSince")) json.getLong("runningSince") else null, json.optLong("before"),
                 )
+            } catch (e: JSONException) {
+                null
             }
-        } catch (e: JSONException) {
-            null
         }
     }
 }
