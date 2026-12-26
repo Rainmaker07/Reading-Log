@@ -93,13 +93,13 @@ struct BookPage: View {
                 }
                 .padding(.horizontal, 24)
                 HStack(spacing: 10) {
-                    Button("Log reading", systemImage: "bookmark.fill") { isLogging = true }.buttonStyle(.glassProminent)
+                    Button("Log reading") { isLogging = true }.buttonStyle(.glassProminent)
                     if settings.value.currentBookID != book.id {
                         Button("Show on Today") { settings.value.currentBookID = book.id }.buttonStyle(.glass)
                     }
                 }
             case .wantToRead:
-                Button("Start reading", systemImage: "book.fill") { begin { book.status = .reading } }.buttonStyle(.glassProminent)
+                Button("Start reading") { begin { book.status = .reading } }.buttonStyle(.glassProminent)
             case .finished:
                 Button("Read again", systemImage: "arrow.counterclockwise") { begin { book.readAgain() } }.buttonStyle(.glass)
             }

@@ -50,7 +50,7 @@ struct BookEditor: View {
                 .listRowBackground(Color.clear)
                 Group { fields }.listRowBackground(theme?.rowColor)
             }
-            .foregroundStyle(theme?.lowerText ?? .primary)
+            .modifier(TextColor(color: theme?.lowerText))
             .scrollContentBackground(theme == nil ? .automatic : .hidden)
             .background { theme?.backdrop.ignoresSafeArea() }
             .navigationTitle(book == nil ? "New book" : "Edit book")
@@ -203,5 +203,14 @@ struct BookEditor: View {
         dismiss()
         onDelete()
         ReadingActions.deleteAfterClosing { ReadingActions.delete(book, in: context) }
+    }
+}
+
+/// Colours the text only when there is a colour, so destructive and tinted buttons keep theirs.
+private struct TextColor: ViewModifier {
+    let color: Color?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let color { content.foregroundStyle(color) } else { content }
     }
 }

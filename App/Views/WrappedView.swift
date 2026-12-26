@@ -100,7 +100,7 @@ struct WrappedView: View {
             if let best = recap.bestDay {
                 big("Your best day was", best.date.formatted(.dateTime.day().month(.wide)),
                     [best.pages > 0 ? best.pages.of("page") : nil, best.seconds >= 60 ? best.seconds.hoursMinutes : nil].compactMap { $0 }.joined(separator: " in "),
-                    "A \(best.date.formatted(.dateTime.weekday(.wide))) well spent.")
+                    "A \(best.date.formatted(.dateTime.weekday(.wide))) well spent.", lines: 1)
             }
         case .topBook:
             if let topBook {
@@ -159,10 +159,10 @@ struct WrappedView: View {
         Stars(rating: rating, size: 24, spacing: 5).padding(12).background(.white, in: .capsule)
     }
 
-    private func big(_ before: String, _ number: String, _ after: String, _ note: String?) -> some View {
+    private func big(_ before: String, _ number: String, _ after: String, _ note: String?, lines: Int = 2) -> some View {
         VStack(spacing: 8) {
             Text(before).font(.title2.weight(.semibold))
-            Text(number).font(.system(size: 72, weight: .heavy, design: .rounded)).lineLimit(2).minimumScaleFactor(0.4)
+            Text(number).font(.system(size: 72, weight: .heavy, design: .rounded)).lineLimit(lines).minimumScaleFactor(0.4)
             if !after.isEmpty { Text(after).font(.title2.weight(.semibold)) }
             if let note { Text(note).font(.title3).padding(.top, 14).opacity(0.85) }
         }

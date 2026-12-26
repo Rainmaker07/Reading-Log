@@ -22,7 +22,9 @@ struct NumberRow: View {
     @Binding var value: Int?
 
     var body: some View {
-        LabeledContent(title) {
+        // Not LabeledContent, which makes VoiceOver say the name twice.
+        HStack {
+            Text(title).accessibilityHidden(true)
             TextField(prompt, value: $value, format: .number.grouping(.never))
                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                 .accessibilityLabel(title)
