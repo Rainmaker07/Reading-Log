@@ -97,6 +97,18 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         }
     }
 
+    /// How far along a locked picture is, such as 4 of 7 days.
+    func progress(fullDays: Int, longestStreak: Int, books: Int) -> (done: Int, goal: Int, text: String)? {
+        let (done, goal, noun): (Int, Int, String)
+        switch unlock {
+        case .free: return nil
+        case .fullDays(let n): (done, goal, noun) = (fullDays, n, "day")
+        case .streak(let n): (done, goal, noun) = (longestStreak, n, "day")
+        case .books(let n): (done, goal, noun) = (books, n, "book")
+        }
+        return (min(done, goal), goal, "\(min(done, goal)) of \(goal.of(noun))")
+    }
+
     func isUnlocked(fullDays: Int, longestStreak: Int, books: Int) -> Bool {
         switch unlock {
         case .free: true

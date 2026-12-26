@@ -11,6 +11,16 @@ enum CoverImages {
         return cache
     }
 
+    /// A photo made small enough to keep, or nil if it is not a picture.
+    static func shrink(_ data: Data) -> Data? {
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: 1000]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
+    }
+
     static func image(_ data: Data, width: CGFloat) -> UIImage? {
         let isSmall = width <= 60
         let cache = isSmall ? small : large

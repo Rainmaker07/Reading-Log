@@ -9,12 +9,7 @@ struct FoundBook: Identifiable, Hashable {
     var year: Int?
     var coverID: Int?
 
-    var coverURL: URL? { cover("M") }
-    var largeCoverURL: URL? { cover("L") }
-
-    private func cover(_ size: String) -> URL? {
-        coverID.flatMap { URL(string: "https://covers.openlibrary.org/b/id/\($0)-\(size).jpg") }
-    }
+    var coverURL: URL? { coverID.flatMap { OpenLibrary.coverURL($0, "M") } }
 }
 
 /// Book details from Open Library, a free catalogue that needs no account.
@@ -62,8 +57,37 @@ enum OpenLibrary {
         }
     }
 
+    static func coverURL(_ id: Int, _ size: String) -> URL? {
+        URL(string: "https://covers.openlibrary.org/b/id/\(id)-\(size).jpg")
+    }
+
+    /// Covers of a book's editions, the best known first.
+    static func covers(title: String, author: String) async throws -> [Int] {
+        let found = Array(try await search("\(title) \(author)").prefix(5))
+        guard let first = found.first, let url = URL(string: "https://openlibrary.org\(first.id)/editions.json?limit=100") else { return [] }
+        var ids = found.compactMap(\.coverID)
+        // Without its editions there are still the covers from the search.
+        if let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15)) { ids += editionCovers(data) }
+        var seen: Set<Int> = []
+        return Array(ids.filter { seen.insert($0).inserted }.prefix(60))
+    }
+
+    static func editionCovers(_ data: Data) -> [Int] {
+        struct Editions: Decodable {
+            struct Edition: Decodable { var covers: [Int?]? }
+            var entries: [Edition]
+        }
+        // Missing covers are listed as -1.
+        return ((try? JSONDecoder().decode(Editions.self, from: data))?.entries ?? []).compactMap { $0.covers?.first ?? nil }.filter { $0 > 0 }
+    }
+
     static func cover(for book: FoundBook) async -> Data? {
-        guard let url = book.largeCoverURL, let (data, response) = try? await URLSession.shared.data(from: url),
+        guard let id = book.coverID else { return nil }
+        return await cover(id: id)
+    }
+
+    static func cover(id: Int) async -> Data? {
+        guard let url = coverURL(id, "L"), let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil else { return nil }
         return data
     }

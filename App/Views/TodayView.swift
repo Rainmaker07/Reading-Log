@@ -7,18 +7,18 @@ struct TodayView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var session: SessionManager
     @Environment(\.modelContext) private var context
-    @Environment(\.scenePhase) private var scenePhase
-    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @Environment(\.stats) private var stats
+    @Environment(\.today) private var today
     @Query(sort: \Book.addedAt, order: .reverse) private var books: [Book]
 
-    @State private var today = Date()
     @State private var showGallery = false
     @State private var logging: Book?
     @State private var showAdd = false
     @State private var finished: Book?
     @State private var justFinished: Book?
+    @State private var rating: Book?
+    @State private var celebration = 0
 
-    private var stats: Stats { Stats(entries: entries.map(\.info), settings: settings.value) }
     private var reading: [Book] { books.filter { $0.status == .reading } }
     private var current: Book? {
         reading.first { $0.id == settings.value.currentBookID } ?? reading.first
@@ -26,11 +26,11 @@ struct TodayView: View {
     private var companion: Companion { settings.value.companion }
 
     var body: some View {
-        let stats = stats
         let total = stats.total(on: today)
         let theme = companion.theme
         VStack(spacing: 0) {
             hero(stats.layers(on: today))
+                .celebrates(celebration)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) { header(streak: stats.streak(today: today)) }
             VStack(spacing: 16) {
@@ -46,7 +46,7 @@ struct TodayView: View {
                 }
                 .foregroundStyle(theme.lowerText)
                 .accessibilityElement(children: .contain)
-                quickAdd(canUndo: !stats.entries(on: today).isEmpty)
+                quickAdd(canUndo: stats.hasRead(on: today))
                 bookRow
             }
             .padding(.horizontal, 20)
@@ -66,9 +66,11 @@ struct TodayView: View {
         .sheet(item: $logging, onDismiss: { finished = justFinished; justFinished = nil }) { book in
             LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
         }
-        .finishedAlert($finished)
-        .onChange(of: scenePhase) { if scenePhase == .active { today = Date() } }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
+        .sheet(item: $rating) { BookPage(book: $0).closesForSession() }
+        .finishedAlert($finished) { rating = $0 }
+        .onChange(of: total) { old, new in
+            if old < settings.value.dailyGoal, new >= settings.value.dailyGoal { celebration += 1 }
+        }
     }
 
     private func header(streak: Int) -> some View {
@@ -215,10 +217,11 @@ struct TodayView: View {
 }
 
 extension View {
-    func finishedAlert(_ book: Binding<Book?>) -> some View {
+    func finishedAlert(_ book: Binding<Book?>, rate: @escaping (Book) -> Void) -> some View {
         alert("You finished \(book.wrappedValue?.title ?? "your book")!",
               isPresented: Binding(get: { book.wrappedValue != nil }, set: { if !$0 { book.wrappedValue = nil } })) {
             Button("Put it on the shelf") {}
+            if let done = book.wrappedValue { Button("Rate it") { rate(done) } }
         } message: {
             Text("It now has its own spine on this year's shelf.")
         }

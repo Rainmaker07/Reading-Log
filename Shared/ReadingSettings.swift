@@ -5,7 +5,19 @@ enum GoalUnit: String, CaseIterable, Codable, Identifiable {
     case pages, minutes
     var id: String { rawValue }
     var title: String { self == .pages ? "Pages" : "Minutes" }
-    var quickAmounts: [Int] { self == .pages ? [1, 5, 10] : [5, 10, 15] }
+}
+
+/// What a day had to reach to be full.
+struct DailyGoal: Codable, Equatable {
+    var unit: GoalUnit
+    var amount: Int
+    var countListening: Bool
+}
+
+/// A goal and the first day it counted for.
+struct GoalPeriod: Codable, Equatable {
+    var from: String
+    var goal: DailyGoal
 }
 
 struct ReadingSettings: Codable, Equatable {
@@ -22,11 +34,36 @@ struct ReadingSettings: Codable, Equatable {
     var currentBookID: UUID?
     /// Whether listening fills a page goal.
     var countListening = true
+    /// Every goal there has been, oldest first, so a new goal leaves earlier days as they were.
+    var goalHistory: [GoalPeriod] = []
+    var quickPages = [1, 5, 10]
+    var quickMinutes = [5, 10, 15]
+    /// Minutes after midnight, or nil for no reminder.
+    var reminder: Int?
 
     /// Audiobooks are always added to by the minute.
-    func quickAmounts(audio: Bool) -> [Int] { (audio ? GoalUnit.minutes : unit).quickAmounts }
+    func quickAmounts(audio: Bool) -> [Int] {
+        Set(audio || unit == .minutes ? quickMinutes : quickPages).sorted()
+    }
 
     var dailyGoal: Int { unit == .pages ? pagesGoal : minutesGoal }
+    var goal: DailyGoal { DailyGoal(unit: unit, amount: dailyGoal, countListening: countListening) }
+
+    /// The goal a day had at the time. Day keys sort like dates.
+    func goal(on day: String) -> DailyGoal {
+        guard let first = goalHistory.first else { return goal }
+        return (goalHistory.last { $0.from <= day } ?? first).goal
+    }
+
+    /// Use this for every change to a goal: it counts from `today` on.
+    mutating func changeGoal(from today: String, _ change: (inout ReadingSettings) -> Void) {
+        let old = goal
+        change(&self)
+        guard goal != old else { return }
+        if goalHistory.isEmpty { goalHistory = [GoalPeriod(from: "0000-01-01", goal: old)] }
+        goalHistory.removeAll { $0.from >= today }
+        goalHistory.append(GoalPeriod(from: today, goal: goal))
+    }
 
     init() {}
 
@@ -47,6 +84,10 @@ struct ReadingSettings: Codable, Equatable {
         unlocked = value(.unlocked, [])
         countListening = value(.countListening, true)
         currentBookID = (try? c.decodeIfPresent(UUID.self, forKey: .currentBookID)) ?? nil
+        goalHistory = value(.goalHistory, [])
+        quickPages = value(.quickPages, quickPages)
+        quickMinutes = value(.quickMinutes, quickMinutes)
+        reminder = (try? c.decodeIfPresent(Int.self, forKey: .reminder)) ?? nil
     }
 
     func companion(on day: Date, calendar: Calendar = .current) -> Companion {

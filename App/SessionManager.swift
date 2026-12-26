@@ -25,6 +25,7 @@ final class SessionManager: ObservableObject {
         let new = SessionState(bookID: book.id, title: book.title, author: book.author,
                                colorRaw: book.colorRaw, runningSince: Date(), isAudio: book.isAudio)
         state = new
+        Reminders.askLater(about: new)
         endActivities()
         guard !Demo.isOn, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         _ = try? Activity.request(attributes: ReadingAttributes(),
@@ -33,11 +34,13 @@ final class SessionManager: ObservableObject {
 
     func toggle() {
         state?.toggle(at: Date())
+        Reminders.askLater(about: state)
         Task { await updateActivities() }
     }
 
     func toggleAndWait() async {
         state?.toggle(at: Date())
+        Reminders.askLater(about: state)
         await updateActivities()
     }
 
@@ -53,14 +56,23 @@ final class SessionManager: ObservableObject {
 
     func end() {
         state = nil
+        Reminders.askLater(about: nil)
         endActivities()
     }
 
     /// Ends the session in the same step as logging it, so closing the app
-    /// right after saving can't bring it back to be logged twice.
+    /// right after saving can't bring it back to be logged twice. If it
+    /// can't be saved, the session stays.
     func finish(_ log: @MainActor () -> ReadingEntry?) -> ReadingEntry? {
-        defer { end() }
-        return log()
+        guard let entry = log() else { return nil }
+        end()
+        return entry
+    }
+
+    /// Someone who is still reading is not asked again for a while.
+    func confirm() {
+        state?.confirmedAt = Date()
+        Reminders.askLater(about: state)
     }
 
     private func endActivities() {

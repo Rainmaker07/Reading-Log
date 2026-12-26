@@ -31,12 +31,22 @@ enum DemoData {
         for (i, b) in done.enumerated() {
             let book = Book(title: b.0, author: b.1, totalPages: b.2, currentPage: b.2, color: b.3, status: .finished)
             book.finishedAt = day(i * 3)
+            book.addedAt = day(60 + i)
+            book.rating = [5, 4, 3.5, 4.5, 4, 3, 4, 5][i]
             context.insert(book)
         }
         let amounts = [(14, 18), (20, 12), (30, 25), (0, 0), (26, 30), (35, 20), (12, 18), (22, 28), (50, 0), (8, 30), (24, 26)]
         for (back, a) in amounts.enumerated() {
             if a.0 > 0 { context.insert(ReadingEntry(date: day(back, 0), pages: a.0, seconds: a.0 * 85, book: moon)) }
             if a.1 > 0 { context.insert(ReadingEntry(date: day(back, 30), pages: a.1, seconds: a.1 * 85, book: main)) }
+        }
+        if let emma = try? context.fetch(FetchDescriptor<Book>(predicate: #Predicate { $0.title == "Emma" })).first {
+            emma.review = "Funnier every time."
+            emma.pastFinishes = [day(500)]
+            let quote = ReadingEntry(date: day(1, 45), pages: 0, seconds: 0, note: "I may have lost my heart, but not my self-control.", book: emma)
+            quote.isQuote = true
+            quote.quotePage = 212
+            context.insert(quote)
         }
         try? context.save()
 

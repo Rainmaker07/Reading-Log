@@ -20,7 +20,7 @@ struct BookSearchView: View {
     /// The sheet wears the colours of the Today screen. The Search tab stays plain, like the tabs beside it.
     private var theme: Companion.Theme? { isSheet ? settings.value.companion.theme : nil }
     private var quiet: AnyShapeStyle { theme.map { AnyShapeStyle($0.lowerText.opacity(0.75)) } ?? AnyShapeStyle(.secondary) }
-    private var rowColor: Color? { theme.map { $0.isLowerDark ? Color.black.opacity(0.25) : Color.white.opacity(0.5) } }
+    private var rowColor: Color? { theme?.rowColor }
 
     private var mine: [Book] {
         text.isEmpty ? [] : books.filter { $0.title.localizedCaseInsensitiveContains(text) || $0.author.localizedCaseInsensitiveContains(text) }
@@ -42,7 +42,7 @@ struct BookSearchView: View {
         }
         .task(id: text) { await search.run(text) }
         .sheet(item: $draft) { draft in BookEditor(draft: draft) { if isSheet { dismiss() } }.closesForSession() }
-        .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
+        .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
         .sheet(isPresented: $showScanner) {
             NavigationStack {
                 BarcodeScanner { code in showScanner = false; text = code }
@@ -117,6 +117,11 @@ struct BookSearchView: View {
     private func scan() async {
         if await AVCaptureDevice.requestAccess(for: .video) { showScanner = true } else { cameraDenied = true }
     }
+}
+
+extension Companion.Theme {
+    /// Rows of a list on top of the backdrop.
+    var rowColor: Color { isLowerDark ? Color.black.opacity(0.25) : Color.white.opacity(0.5) }
 }
 
 struct BarcodeScanner: UIViewControllerRepresentable {

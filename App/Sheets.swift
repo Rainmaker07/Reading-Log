@@ -9,6 +9,7 @@ final class Sheets {
 
     fileprivate let close = PassthroughSubject<Void, Never>()
     private var open = 0
+    var isOpen: Bool { open > 0 }
     private var next: (() -> Void)?
 
     func closeAll(then action: @escaping () -> Void) {

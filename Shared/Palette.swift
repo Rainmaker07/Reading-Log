@@ -33,7 +33,7 @@ enum CoverColor: Int, CaseIterable, Codable, Identifiable {
     /// Text that stays readable on top of the colour.
     var text: Color {
         switch self {
-        case .tomato, .pink, .amber: .ink
+        case .tomato, .teal, .pink, .green, .amber: .ink
         default: .white
         }
     }

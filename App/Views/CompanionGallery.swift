@@ -22,8 +22,12 @@ struct CompanionGrid: View {
     var onPick: () -> Void = {}
 
     @EnvironmentObject private var settings: SettingsStore
-    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @Environment(\.stats) private var stats
+    @Environment(\.today) private var today
     @Query private var books: [Book]
+
+    /// Worked out once, not again for every picture.
+    @State private var earnedSoFar = (fullDays: 0, streak: 0, books: 0)
 
     private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -35,14 +39,16 @@ struct CompanionGrid: View {
     }
 
     var body: some View {
-        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
         let open = settings.value.earned(stats, books: books)
         VStack(alignment: .leading, spacing: 28) {
             section("Creatures", [.creature], open)
             section("Books", [.stack, .object], open)
             section("Scenes", [.scene], open)
         }
-        .onAppear { settings.value.keepEarned(stats, books: books) }
+        .onAppear {
+            settings.value.keepEarned(stats, books: books)
+            earnedSoFar = (stats.fullDays(), stats.longestStreak(today: today), books.finishedHere())
+        }
     }
 
     private func sample(_ c: Companion) -> [FillLayer] {
@@ -54,9 +60,10 @@ struct CompanionGrid: View {
 
     private func tile(_ c: Companion, unlocked: Bool) -> some View {
         let selected = settings.value.companion == c
+        let progress = unlocked ? nil : c.progress(fullDays: earnedSoFar.fullDays, longestStreak: earnedSoFar.streak, books: earnedSoFar.books)
         return Button {
             settings.value.companion = c
-            settings.value.dayCompanions[Stats.dayKey(Date(), .current)] = c.rawValue
+            settings.value.dayCompanions[Stats.dayKey(today, .current)] = c.rawValue
             onPick()
         } label: {
             VStack(spacing: 6) {
@@ -67,6 +74,10 @@ struct CompanionGrid: View {
                 Text(c.title).font(.subheadline.bold())
                 Text(unlocked ? (selected ? "Chosen" : "Ready") : c.unlockHint)
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if let progress {
+                    ProgressLine(value: Double(progress.done) / Double(progress.goal), color: .accentColor).padding(.horizontal, 8)
+                    Text(progress.text).font(.footnote.weight(.semibold))
+                }
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 176, alignment: .top)
@@ -77,7 +88,7 @@ struct CompanionGrid: View {
         .buttonStyle(.plain)
         .disabled(!unlocked)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(c.title), \(unlocked ? "ready" : "locked. \(c.unlockHint)")")
+        .accessibilityLabel("\(c.title), \(unlocked ? "ready" : "locked. \(c.unlockHint)")" + (progress.map { ", " + $0.text } ?? ""))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("companion-\(c.rawValue)")
     }
@@ -86,7 +97,7 @@ struct CompanionGrid: View {
 extension ReadingSettings {
     func earned(_ stats: Stats, books: [Book]) -> Set<Companion> {
         let full = stats.fullDays(), streak = stats.longestStreak(today: Date())
-        let done = books.filter { $0.status == .finished }.count
+        let done = books.finishedHere()
         return Set(Companion.allCases.filter {
             unlocked.contains($0.rawValue) || $0.isUnlocked(fullDays: full, longestStreak: streak, books: done)
         })

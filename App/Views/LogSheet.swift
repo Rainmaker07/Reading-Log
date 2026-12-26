@@ -18,7 +18,13 @@ struct LogSheet: View {
     /// Place in an audiobook, in seconds.
     @State private var position: Int
     @State private var timeEdited = false
+    @State private var positionEdited = false
     @State private var note = ""
+    @State private var isQuote = false
+    @State private var quotePage: Int?
+    @State private var isTyping = false
+    @State private var typed: Int?
+    @State private var typedMinutes: Int?
     @State private var date = Date()
     @State private var dateEdited = false
 
@@ -29,11 +35,13 @@ struct LogSheet: View {
         _page = State(initialValue: book.currentPage)
         _minutes = State(initialValue: Int((Double(seconds ?? 0) / 60).rounded()))
         let heard = Int(Double(seconds ?? 0) * book.speed)
-        _position = State(initialValue: min(max(book.audioLength, book.audioPosition), book.audioPosition + heard))
+        _position = State(initialValue: min(book.lastPosition, book.audioPosition + heard))
     }
 
     private var added: Int { max(0, page - book.currentPage) }
     private var advance: Int { max(0, position - book.audioPosition) }
+    /// Anything typed or moved by hand. Time from a session is kept either way.
+    private var hasChanges: Bool { page != book.currentPage || timeEdited || dateEdited || positionEdited || !note.isEmpty }
     private var canSave: Bool { added > 0 || advance > 0 || minutes > 0 || (seconds ?? 0) > 0 || !note.isEmpty }
 
     var body: some View {
@@ -48,19 +56,33 @@ struct LogSheet: View {
                         LabeledContent("Pace", value: (added * 60 / minutes).of("page") + " an hour")
                     }
                     DatePicker("When", selection: Binding(get: { date }, set: { date = $0; dateEdited = true }), in: ...Date())
-                    TextField("Note or quote", text: $note, axis: .vertical).lineLimit(1...4)
                 }
+                Section { NoteFields(note: $note, isQuote: $isQuote, page: $quotePage, hasPages: !book.isAudio) }
             }
             .navigationTitle(book.isAudio ? "Where are you up to?" : "What page are you on?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: hasChanges) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") { save() }.disabled(!canSave)
                 }
             }
         }
         .presentationDetents([.large])
+        .interactiveDismissDisabled(hasChanges)
+        .alert(book.isAudio ? "Where are you up to?" : "What page are you on?", isPresented: $isTyping) {
+            if book.isAudio {
+                TextField("Hours", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
+                TextField("Minutes", value: $typedMinutes, format: .number.grouping(.never)).keyboardType(.numberPad)
+            } else {
+                TextField("Page", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
+            }
+            Button("Set", action: useTyped)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if book.isAudio { Text("From \(book.audioPosition.hoursMinutes) on, as hours and minutes.") }
+            else { Text("From page \(book.currentPage) on. To go back, edit the book.") }
+        }
         // Logging by hand, the time follows how far you moved.
         .onChange(of: position) {
             if seconds == nil, !timeEdited { minutes = Int((Double(advance) / max(0.5, book.speed) / 60).rounded()) }
@@ -70,21 +92,48 @@ struct LogSheet: View {
     /// Bigger steps for a timer that was left running, so it is quick to correct.
     private var timeStep: Int { minutes > 180 ? 15 : seconds == nil ? 5 : 1 }
 
+    private func useTyped() {
+        if book.isAudio {
+            guard typed != nil || typedMinutes != nil else { return }
+            // Kept small first, as huge numbers would overflow.
+            let place = min(999, max(0, typed ?? 0)) * 3600 + min(999, max(0, typedMinutes ?? 0)) * 60
+            move(to: place)
+        } else if let typed {
+            page = min(book.lastPage, max(book.currentPage, typed))
+        }
+    }
+
+    private func move(to place: Int) {
+        position = min(book.lastPosition, max(book.audioPosition, place))
+        positionEdited = true
+    }
+
+    /// The big number, which opens a field to type in.
+    private func typeable(_ number: some View, _ hint: String) -> some View {
+        Button {
+            typed = nil
+            typedMinutes = nil
+            isTyping = true
+        } label: { number.contentShape(.rect) }
+            .buttonStyle(.plain)
+            .accessibilityHint(hint)
+    }
+
     private var printPlace: some View {
         Section {
             VStack(spacing: 14) {
-                Text(page, format: .number.grouping(.never))
+                typeable(Text(page, format: .number.grouping(.never))
                     .font(.system(size: 80, weight: .heavy, design: .rounded))
-                    .contentTransition(.numericText(value: Double(page)))
+                    .contentTransition(.numericText(value: Double(page))), "Type the page")
                     .accessibilityIdentifier("page")
                 Text("+" + added.of("page"))
                     .font(.headline).foregroundStyle(book.color.text)
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .background(book.color.color, in: .capsule)
-                PageRuler(page: $page, range: book.currentPage...max(book.currentPage, book.totalPages), tint: book.color.color)
+                PageRuler(page: $page, range: book.currentPage...book.lastPage, tint: book.color.color)
                 HStack {
                     step(-1, "minus"); Spacer()
-                    Text("of \(book.totalPages)").foregroundStyle(.secondary); Spacer()
+                    Text(book.totalPages > 0 ? "of \(book.totalPages)" : "Tap the number to type it").foregroundStyle(.secondary); Spacer()
                     step(1, "plus")
                 }
             }
@@ -96,17 +145,17 @@ struct LogSheet: View {
     private var audioPlace: some View {
         Section {
             VStack(spacing: 14) {
-                Text(position.hoursMinutes)
+                typeable(Text(position.hoursMinutes)
                     .font(.system(size: 64, weight: .heavy, design: .rounded))
                     .contentTransition(.numericText(value: Double(position)))
-                    .minimumScaleFactor(0.6).lineLimit(1)
+                    .minimumScaleFactor(0.6).lineLimit(1), "Type the time")
                     .accessibilityIdentifier("position")
                 Text("+\(advance.hoursMinutes) at \(book.speed.formatted())×")
                     .font(.headline).foregroundStyle(book.color.text)
                     .padding(.horizontal, 14).padding(.vertical, 6)
                     .background(book.color.color, in: .capsule)
                 if book.audioLength > book.audioPosition {
-                    Slider(value: Binding(get: { Double(position) }, set: { position = Int($0) }),
+                    Slider(value: Binding(get: { Double(position) }, set: { move(to: Int($0)) }),
                            in: Double(book.audioPosition)...Double(book.audioLength))
                         .tint(book.color.color)
                         .accessibilityLabel("Position")
@@ -114,7 +163,7 @@ struct LogSheet: View {
                 }
                 HStack {
                     nudge(-60, "minus"); Spacer()
-                    Text("of \(book.audioLength.hoursMinutes)").foregroundStyle(.secondary); Spacer()
+                    Text(book.audioLength > 0 ? "of \(book.audioLength.hoursMinutes)" : "Tap the time to type it").foregroundStyle(.secondary); Spacer()
                     nudge(60, "plus")
                 }
             }
@@ -125,7 +174,7 @@ struct LogSheet: View {
 
     private func nudge(_ change: Int, _ symbol: String) -> some View {
         Button {
-            position = min(max(book.audioPosition, book.audioLength), max(book.audioPosition, position + change))
+            move(to: position + change)
         } label: { Image(systemName: symbol).font(.headline).frame(width: 44, height: 44) }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
@@ -135,7 +184,7 @@ struct LogSheet: View {
 
     private func step(_ change: Int, _ symbol: String) -> some View {
         Button {
-            page = min(max(book.currentPage, book.totalPages), max(book.currentPage, page + change))
+            page = min(book.lastPage, max(book.currentPage, page + change))
         } label: { Image(systemName: symbol).font(.headline).frame(width: 44, height: 44) }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
@@ -147,14 +196,29 @@ struct LogSheet: View {
         // Keep the session's exact seconds unless the minutes were changed.
         let original = Int((Double(seconds ?? 0) / 60).rounded())
         let time = minutes == original ? (seconds ?? 0) : minutes * 60
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isQuote = isQuote && !note.isEmpty
+        let quotePage = isQuote ? min(20_000, max(0, quotePage ?? 0)) : 0
+        // A session past midnight counts for both days, unless you say when it was yourself.
+        let parts = seconds == nil || dateEdited || time != seconds ? [] : session.state?.parts(at: Date()) ?? []
         let log: @MainActor () -> ReadingEntry? = {
-            ReadingActions.log(in: context, settings: settings, book: book, pages: added, seconds: time,
-                               audioAdvance: advance, note: note, date: dateEdited ? date : Date())
+            parts.count > 1
+                ? ReadingActions.log(parts, in: context, settings: settings, book: book, pages: added, audioAdvance: advance,
+                                     note: note, isQuote: isQuote, quotePage: quotePage)
+                : ReadingActions.log(in: context, settings: settings, book: book, pages: added, seconds: time, audioAdvance: advance,
+                                     note: note, isQuote: isQuote, quotePage: quotePage, date: dateEdited ? date : parts.first?.date ?? Date())
         }
-        let entry = seconds == nil ? log() : session.finish(log)
-        onSave(entry?.finishedBook == true ? book : nil)
+        // Nothing is lost if it couldn't be saved: the form and the session stay.
+        guard let entry = seconds == nil ? log() : session.finish(log) else { return }
+        onSave(entry.finishedBook ? book : nil)
         dismiss()
     }
+}
+
+private extension Book {
+    /// How far you can go. An imported book may not know its length yet.
+    var lastPage: Int { totalPages > 0 ? max(currentPage, totalPages) : currentPage + 2000 }
+    var lastPosition: Int { audioLength > 0 ? max(audioPosition, audioLength) : audioPosition + 100 * 3600 }
 }
 
 struct PageRuler: View {

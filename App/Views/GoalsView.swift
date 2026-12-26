@@ -3,7 +3,8 @@ import SwiftData
 
 struct GoalsView: View {
     @EnvironmentObject private var settings: SettingsStore
-    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @Environment(\.stats) private var stats
+    @Environment(\.today) private var now
     @Query(sort: \Book.addedAt) private var books: [Book]
     @State private var showEdit = false
     @State private var editing: Book?
@@ -11,18 +12,16 @@ struct GoalsView: View {
     private let calendar = Calendar.current
 
     var body: some View {
-        let now = Date()
-        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
         let done = books.finished(inYearOf: now, calendar: calendar)
         let dated = books.filter { $0.status == .reading && $0.targetDate != nil }
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    yearCard(done, now)
+                    yearCard(done)
                     ForEach(dated) { book in
-                        Button { editing = book } label: { targetCard(book, now) }.buttonStyle(.plain)
+                        Button { editing = book } label: { targetCard(book) }.buttonStyle(.plain)
                     }
-                    dailyCard(stats, now)
+                    dailyCard
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -34,22 +33,21 @@ struct GoalsView: View {
                 showEdit = true
             } }
             .sheet(isPresented: $showEdit) { GoalEditor().closesForSession() }
-            .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
+            .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
         }
     }
 
-    private func yearCard(_ done: [Book], _ now: Date) -> some View {
-        let pace = Stats.pace(finished: done.count, goal: settings.value.yearGoal, today: now, calendar: calendar)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 0) {
+    private func yearCard(_ done: [Book]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
                     Text("Books in \(now.formatted(.dateTime.year()))").font(.headline)
-                    Text("\(done.count) of \(settings.value.yearGoal)").font(.system(size: 44, weight: .heavy, design: .rounded))
+                    Spacer()
+                    Text(Stats.paceMessage(finished: done.count, goal: settings.value.yearGoal, today: now, calendar: calendar))
+                        .font(.subheadline.bold()).lineLimit(1).padding(.horizontal, 13).padding(.vertical, 8)
+                        .background(.white.opacity(0.55), in: .capsule)
                 }
-                Spacer()
-                Text(done.count >= settings.value.yearGoal ? "Goal met" : pace > 0 ? "\(pace) ahead" : pace == 0 ? "On pace" : "\(-pace) behind")
-                    .font(.subheadline.bold()).padding(.horizontal, 13).padding(.vertical, 8)
-                    .background(.white.opacity(0.55), in: .capsule)
+                Text("\(done.count) of \(settings.value.yearGoal)").font(.system(size: 44, weight: .heavy, design: .rounded))
             }
             .padding(.horizontal, 20).padding(.top, 18)
             ShelfView(colors: done.map(\.color), goal: settings.value.yearGoal)
@@ -59,7 +57,7 @@ struct GoalsView: View {
         .clipShape(.rect(cornerRadius: 30))
     }
 
-    private func targetCard(_ book: Book, _ now: Date) -> some View {
+    private func targetCard(_ book: Book) -> some View {
         let target = book.targetDate ?? now
         let late = calendar.startOfDay(for: target) < calendar.startOfDay(for: now)
         let need = Stats.pagesPerDay(left: book.pagesLeft, until: target, today: now, calendar: calendar)
@@ -69,7 +67,7 @@ struct GoalsView: View {
         return Card {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Finish \(book.title) by \(target.formatted(.dateTime.day().month(.wide)))").font(.headline)
-                Text(late ? "The date has passed. Tap to pick a new one." : "\(daily) gets you there")
+                Text(late ? "The date has passed. Edit the book to pick a new one." : "\(daily) gets you there")
                     .font(.subheadline).foregroundStyle(.secondary)
                 TrailView(progress: book.progress, color: book.color.color)
                     .frame(height: 58)
@@ -79,7 +77,7 @@ struct GoalsView: View {
         }
     }
 
-    private func dailyCard(_ stats: Stats, _ now: Date) -> some View {
+    private var dailyCard: some View {
         Card {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
@@ -127,23 +125,34 @@ struct TrailView: View {
 struct GoalEditor: View {
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.today) private var now
+    @State private var isBlocked = false
+
+    private var today: String { Stats.dayKey(now, .current) }
+
+    /// Days that have been keep the goal they had.
+    private func goal<Value>(_ path: WritableKeyPath<ReadingSettings, Value>) -> Binding<Value> {
+        Binding(get: { settings.value[keyPath: path] },
+                set: { new in settings.value.changeGoal(from: today) { $0[keyPath: path] = new } })
+    }
 
     var body: some View {
-        let today = Stats.dayKey(Date(), .current)
         NavigationStack {
             Form {
-                Section("Every day") {
-                    Picker("Count", selection: $settings.value.unit) {
+                Section {
+                    Picker("Count", selection: goal(\.unit)) {
                         ForEach(GoalUnit.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     if settings.value.unit == .pages {
-                        Stepper("\(settings.value.pagesGoal) pages", value: $settings.value.pagesGoal, in: 5...500, step: 5)
-                        Toggle("Count listening (2 min = 1 page)", isOn: $settings.value.countListening)
+                        Stepper("\(settings.value.pagesGoal) pages", value: goal(\.pagesGoal), in: 5...500, step: 5)
+                        Toggle("Count listening (2 min = 1 page)", isOn: goal(\.countListening))
                     } else {
-                        Stepper("\(settings.value.minutesGoal) minutes", value: $settings.value.minutesGoal, in: 5...600, step: 5)
+                        Stepper("\(settings.value.minutesGoal) minutes", value: goal(\.minutesGoal), in: 5...600, step: 5)
                     }
-                }
+                    NavigationLink("Quick buttons") { QuickButtonsEditor() }
+                } header: { Text("Every day") } footer: { Text("A new goal starts today. Earlier days keep theirs.") }
                 Section("This year") {
                     Stepper(settings.value.yearGoal.of("book"), value: $settings.value.yearGoal, in: 1...200)
                 }
@@ -169,15 +178,68 @@ struct GoalEditor: View {
                         get: { settings.value.restDays.contains(today) },
                         set: { if $0 { settings.value.restDays.insert(today) } else { settings.value.restDays.remove(today) } }))
                 } header: { Text("Rest days") } footer: { Text("Skipping a rest day never breaks your streak.") }
+                Section {
+                    Toggle("Daily reminder", isOn: Binding(get: { settings.value.reminder != nil }, set: setReminder))
+                    if settings.value.reminder != nil {
+                        DatePicker("Time", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    }
+                } footer: { Text("Only on days you haven't read yet, and never on a rest day.") }
             }
+            .alert("Notifications are off for Reading Log", isPresented: $isBlocked) {
+                Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("Allow them in Settings to get a reminder.") }
             .navigationTitle("Edit goals")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
         }
     }
 
+    private func setReminder(_ isOn: Bool) {
+        settings.value.reminder = isOn ? 20 * 60 + 30 : nil
+        guard isOn, !Demo.isOn else { return }
+        Task {
+            guard await !Reminders.allow() else { return Reminders.update() }
+            settings.value.reminder = nil
+            isBlocked = true
+        }
+    }
+
+    private var reminderTime: Binding<Date> {
+        let calendar = Calendar.current
+        return Binding(
+            get: {
+                let minute = settings.value.reminder ?? 0
+                return calendar.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: now) ?? now
+            },
+            set: { settings.value.reminder = calendar.component(.hour, from: $0) * 60 + calendar.component(.minute, from: $0) })
+    }
+
     private var orderedWeekdays: [Int] {
         let first = Calendar.current.firstWeekday
         return (0..<7).map { (first - 1 + $0) % 7 + 1 }
+    }
+}
+
+/// The three amounts next to Undo on the Today screen.
+private struct QuickButtonsEditor: View {
+    @EnvironmentObject private var settings: SettingsStore
+
+    var body: some View {
+        Form {
+            Section("Pages") { steppers(\.quickPages, "page") }
+            Section {
+                steppers(\.quickMinutes, "minute")
+            } header: { Text("Minutes") } footer: { Text("Used for audiobooks, and for every book when your goal is in minutes.") }
+        }
+        .navigationTitle("Quick buttons")
+    }
+
+    private func steppers(_ path: WritableKeyPath<ReadingSettings, [Int]>, _ noun: String) -> some View {
+        ForEach(settings.value[keyPath: path].indices, id: \.self) { i in
+            let amount = settings.value[keyPath: path][i]
+            Stepper("+" + amount.of(noun), value: Binding(get: { amount }, set: { settings.value[keyPath: path][i] = $0 }),
+                    in: 1...200)
+        }
     }
 }

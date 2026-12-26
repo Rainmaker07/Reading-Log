@@ -1,118 +1,11 @@
 import SwiftUI
 import SwiftData
 
-struct BookDraft: Identifiable {
-    var id = UUID()
-    var title = ""
-    var author = ""
-    var totalPages: Int?
-    var currentPage: Int?
-    var color = CoverColor.tomato
-    var format = BookFormat.print
-    var hours: Int?
-    var minutes: Int?
-    var placeHours: Int?
-    var placeMinutes: Int?
-    var speed = 1.0
-    var coverData: Data?
-    var status = BookStatus.reading
-    var hasTarget = false
-    var target = Calendar.current.date(byAdding: .day, value: 30, to: Date()) ?? Date()
-    var found: FoundBook?
-
-    init(title: String = "") {
-        self.title = title
-        color = CoverColor.allCases.randomElement() ?? .tomato
-    }
-
-    init(_ found: FoundBook) {
-        title = found.title
-        author = found.author
-        totalPages = found.pages > 0 ? found.pages : nil
-        self.found = found
-        color = CoverColor.allCases.randomElement() ?? .tomato
-    }
-
-    init(_ book: Book) {
-        title = book.title
-        author = book.author
-        totalPages = book.totalPages
-        currentPage = book.currentPage
-        color = book.color
-        coverData = book.coverData
-        status = book.status
-        format = book.format
-        speed = book.speed
-        if book.audioLength > 0 {
-            hours = book.audioLength / 3600
-            minutes = book.audioLength / 60 % 60
-        }
-        placeHours = book.audioPosition / 3600
-        placeMinutes = book.audioPosition / 60 % 60
-        hasTarget = book.targetDate != nil
-        if let date = book.targetDate { target = date }
-    }
-
-    // Typed numbers are kept to a sensible size, since huge ones would overflow.
-    private static func seconds(_ hours: Int?, _ minutes: Int?) -> Int {
-        min(999, max(0, hours ?? 0)) * 3600 + min(999, max(0, minutes ?? 0)) * 60
-    }
-    var pageCount: Int { min(20_000, max(0, totalPages ?? 0)) }
-    var page: Int { min(pageCount, max(0, currentPage ?? 0)) }
-    var audioLength: Int { Self.seconds(hours, minutes) }
-    var audioPosition: Int { min(audioLength, Self.seconds(placeHours, placeMinutes)) }
-    var isValid: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty && (format == .audio ? audioLength > 0 : pageCount > 0)
-    }
-}
-
-extension BookDraft {
-    /// Writes the draft to the book, or to a new one.
-    @MainActor @discardableResult
-    func save(to book: Book?, in context: ModelContext, settings: SettingsStore) -> Book {
-        let target = book ?? Book(title: "", author: "", totalPages: 0, color: color)
-        if book == nil { context.insert(target) }
-        let wasFinished = target.status == .finished
-        let wasReading = book != nil && target.status == .reading
-        target.title = title.trimmingCharacters(in: .whitespaces)
-        target.author = author
-        target.totalPages = pageCount
-        target.color = color
-        target.coverData = coverData
-        target.format = format
-        target.audioLength = format == .audio ? audioLength : 0
-        target.speed = speed
-        target.status = status
-        switch status {
-        case .finished:
-            target.currentPage = target.totalPages
-            target.audioPosition = target.audioLength
-            if !wasFinished { target.finishedAt = Date() }
-        case .reading:
-            target.currentPage = page
-            // The fields only hold whole minutes, so leave the exact place alone unless they changed.
-            if target.audioPosition / 60 != audioPosition / 60 { target.audioPosition = audioPosition }
-            target.finishedAt = nil
-            // Nothing is left to log at the end, so it belongs on the shelf.
-            if target.progress >= 1 {
-                target.status = .finished
-                target.finishedAt = Date()
-            }
-        case .wantToRead:
-            target.finishedAt = nil
-        }
-        target.targetDate = hasTarget && target.status == .reading ? self.target : nil
-        // Starting a book makes it the one the quick buttons add to.
-        if !wasReading, target.status == .reading { settings.value.currentBookID = target.id }
-        ReadingActions.save(context)
-        return target
-    }
-}
-
 struct BookEditor: View {
     private static let speeds: [Double] = [0.8, 1, 1.1, 1.2, 1.25, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3]
     private let book: Book?
     private let onAdded: () -> Void
+    private let onDelete: () -> Void
 
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var session: SessionManager
@@ -121,85 +14,49 @@ struct BookEditor: View {
     @State private var draft: BookDraft
     @State private var confirmDelete = false
     @State private var pickedColor = false
+    @State private var isPickingCover = false
+    @State private var hasOwnCover = false
+    /// What the form started with, to know whether there is anything to lose.
+    @State private var original: BookDraft
 
-    init(book: Book) {
+    init(book: Book, onDelete: @escaping () -> Void) {
         self.book = book
+        self.onDelete = onDelete
         onAdded = {}
-        _draft = State(initialValue: BookDraft(book))
+        let draft = BookDraft(book)
+        _draft = State(initialValue: draft)
+        _original = State(initialValue: draft)
     }
 
     init(draft: BookDraft, onAdded: @escaping () -> Void) {
         book = nil
         self.onAdded = onAdded
+        onDelete = {}
         _draft = State(initialValue: draft)
+        _original = State(initialValue: draft)
     }
+
+    /// A new book wears the colours of the Today screen, like the sheet it comes from.
+    private var theme: Companion.Theme? { book == nil ? settings.value.companion.theme : nil }
 
     var body: some View {
         NavigationStack {
             Form {
-                CoverView(title: draft.title, author: draft.author, color: draft.color, data: draft.coverData, width: 120)
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                Section {
-                    TextField("Title", text: $draft.title)
-                    TextField("Author", text: $draft.author)
-                    Picker("Format", selection: $draft.format) {
-                        ForEach(BookFormat.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    if draft.format == .audio {
-                        duration("Length", $draft.hours, $draft.minutes)
-                        Picker("Playback speed", selection: $draft.speed) {
-                            ForEach(Self.speeds, id: \.self) { Text("\($0.formatted())×").tag($0) }
-                        }
-                    } else {
-                        LabeledContent("Pages") {
-                            TextField("Needed", value: $draft.totalPages, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        }
-                    }
+                VStack(spacing: 12) {
+                    CoverView(title: draft.title, author: draft.author, color: draft.color, data: draft.coverData, width: 120)
+                    Button("Change cover") { isPickingCover = true }.font(.subheadline.bold()).buttonStyle(.glass)
                 }
-                Section {
-                    Picker("Shelf", selection: $draft.status) {
-                        ForEach(BookStatus.allCases) { Text($0.title).tag($0) }
-                    }
-                    if draft.status == .reading {
-                        if draft.format == .audio {
-                            duration("Listened so far", $draft.placeHours, $draft.placeMinutes)
-                        } else {
-                            LabeledContent("Current page") {
-                                TextField("0", value: $draft.currentPage, format: .number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                            }
-                        }
-                        Toggle("Finish by a date", isOn: $draft.hasTarget)
-                        if draft.hasTarget {
-                            DatePicker("Date", selection: $draft.target, displayedComponents: .date)
-                            Text(dailyNeed)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section("Colour in your pictures") {
-                    HStack {
-                        ForEach(CoverColor.allCases) { c in
-                            Button { draft.color = c; pickedColor = true } label: {
-                                Circle().fill(c.color).frame(maxWidth: .infinity, minHeight: 32)
-                                    .overlay { if draft.color == c { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(c.text) } }
-                                    .frame(minHeight: 44)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(c.name)
-                            .accessibilityAddTraits(draft.color == c ? .isSelected : [])
-                        }
-                    }
-                }
-                if book != nil {
-                    Button("Delete book", role: .destructive) { confirmDelete = true }
-                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                Group { fields }.listRowBackground(theme?.rowColor)
             }
+            .foregroundStyle(theme?.lowerText ?? .primary)
+            .scrollContentBackground(theme == nil ? .automatic : .hidden)
+            .background { theme?.backdrop.ignoresSafeArea() }
             .navigationTitle(book == nil ? "New book" : "Edit book")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: draft != original) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", systemImage: "checkmark") { save() }.disabled(!draft.isValid)
                 }
@@ -208,13 +65,87 @@ struct BookEditor: View {
                 Button("Delete", role: .destructive) { delete() }
             } message: { Text("What you logged stays in your journey.") }
             .task { await loadCover() }
-            .onChange(of: draft.status) { _, new in
-                // Taking a finished book off the shelf means reading it again.
-                guard new == .reading, book?.status == .finished else { return }
-                draft.currentPage = 0
-                draft.placeHours = 0
-                draft.placeMinutes = 0
+        }
+        .preferredColorScheme(theme.map { $0.isLowerDark ? .dark : .light })
+        .interactiveDismissDisabled(draft != original)
+        .sheet(isPresented: $isPickingCover) {
+            CoverPicker(title: draft.title, author: draft.author, hasCover: draft.coverData != nil) { data in
+                draft.coverData = data
+                // The catalogue's cover must not come back over your own choice.
+                hasOwnCover = true
+                if !pickedColor, let data, let color = OpenLibrary.color(of: data) { draft.color = color }
             }
+            .closesForSession()
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        Section {
+            TextField("Title", text: $draft.title)
+            TextField("Author", text: $draft.author)
+            Picker("Format", selection: $draft.format) {
+                ForEach(BookFormat.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            if draft.format == .audio {
+                duration("Length", $draft.hours, $draft.minutes)
+                Picker("Playback speed", selection: $draft.speed) {
+                    ForEach(Self.speeds, id: \.self) { Text("\($0.formatted())×").tag($0) }
+                }
+            } else {
+                NumberRow(title: "Pages", prompt: draft.status == .reading ? "Needed" : "Optional", value: $draft.totalPages)
+            }
+        }
+        Section {
+            Picker("Shelf", selection: Binding(get: { draft.status }, set: { draft.move(to: $0) })) {
+                ForEach(BookStatus.allCases) { Text($0.title).tag($0) }
+            }
+            if draft.status == .reading {
+                if draft.format == .audio {
+                    duration("Listened so far", $draft.placeHours, $draft.placeMinutes)
+                } else {
+                    NumberRow(title: "Current page", value: $draft.currentPage)
+                }
+                Toggle("Finish by a date", isOn: $draft.hasTarget)
+                if draft.hasTarget {
+                    DatePicker("Date", selection: $draft.target, displayedComponents: .date)
+                    Text(dailyNeed)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if draft.status == .finished {
+                Toggle("I know when I finished it", isOn: $draft.knowsFinish)
+                if draft.knowsFinish {
+                    DatePicker("Finished on", selection: $draft.finishedAt, in: ...max(Date(), original.finishedAt), displayedComponents: .date)
+                }
+            }
+        }
+        Section {
+            ForEach($draft.pastReads) { $read in
+                DatePicker("Also finished on", selection: $read.date, in: ...max(Date(), read.date), displayedComponents: .date)
+            }
+            .onDelete { draft.pastReads.remove(atOffsets: $0) }
+            Button("Add an earlier read", systemImage: "plus") {
+                let first = draft.pastReads.map(\.date).min() ?? Date()
+                draft.pastReads.append(.init(date: Calendar.current.date(byAdding: .year, value: -1, to: first) ?? first))
+            }
+        } footer: { if !draft.pastReads.isEmpty { Text("Every read counts for the year you finished it. Swipe to remove one.") } }
+        Section("Colour in your pictures") {
+            HStack {
+                ForEach(CoverColor.allCases) { c in
+                    Button { draft.color = c; pickedColor = true } label: {
+                        Circle().fill(c.color).frame(maxWidth: .infinity, minHeight: 32)
+                            .overlay { if draft.color == c { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(c.text) } }
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(c.name)
+                    .accessibilityAddTraits(draft.color == c ? .isSelected : [])
+                }
+            }
+        }
+        if book != nil {
+            Button("Delete book", role: .destructive) { confirmDelete = true }
         }
     }
 
@@ -242,15 +173,20 @@ struct BookEditor: View {
     }
 
     private func loadCover() async {
-        guard draft.coverData == nil, let found = draft.found, let data = await OpenLibrary.cover(for: found) else { return }
+        guard draft.coverData == nil, let found = draft.found, let data = await OpenLibrary.cover(for: found), !hasOwnCover else { return }
+        // Nothing you typed, so nothing to lose either.
         draft.coverData = data
-        if !pickedColor, let color = OpenLibrary.color(of: data) { draft.color = color }
+        original.coverData = data
+        if !pickedColor, let color = OpenLibrary.color(of: data) {
+            draft.color = color
+            original.color = color
+        }
     }
 
     private func save() {
-        let target = draft.save(to: book, in: context, settings: settings)
+        guard let target = draft.save(to: book, in: context, settings: settings) else { return }
         // Saved before the cover arrived, so let it follow.
-        if book == nil, draft.coverData == nil, let found = draft.found {
+        if book == nil, draft.coverData == nil, !hasOwnCover, let found = draft.found {
             Task {
                 guard let data = await OpenLibrary.cover(for: found), target.modelContext != nil else { return }
                 target.coverData = data
@@ -265,6 +201,7 @@ struct BookEditor: View {
         guard let book else { return }
         if session.state?.bookID == book.id { session.end() }
         dismiss()
-        ReadingActions.delete(book, in: context)
+        onDelete()
+        ReadingActions.deleteAfterClosing { ReadingActions.delete(book, in: context) }
     }
 }

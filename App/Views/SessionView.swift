@@ -7,10 +7,12 @@ struct SessionView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var session: SessionManager
     @Environment(\.dismiss) private var dismiss
-    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.stats) private var stats
     @Query private var books: [Book]
     @State private var logging: Book?
     @State private var confirmDiscard = false
+    @State private var asksIfReading = false
     @State private var finished: Book?
     @State private var saved = false
     @State private var justFinished: Book?
@@ -25,7 +27,6 @@ struct SessionView: View {
     }
 
     var body: some View {
-        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
         // Worked out here, as everything inside the timeline runs every second.
         let speed = stats.pagesPerHour()
         TimelineView(.periodic(from: .now, by: 1)) { time in
@@ -75,6 +76,10 @@ struct SessionView: View {
         .confirmationDialog("Discard this session?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { session.end(); close() }
         } message: { Text("The time won't be added to your log.") }
+        .confirmationDialog("Still reading?", isPresented: $asksIfReading, titleVisibility: .visible) {
+            Button("Yes, keep going") { session.confirm() }
+            Button("No, I stopped") { finish() }
+        } message: { Text("The timer has been running for \(Int(session.state?.elapsed(at: Date()) ?? 0).hoursMinutes). You can correct the time when you log it.") }
         .sheet(item: $logging, onDismiss: afterLog) { book in
             LogSheet(book: book, seconds: Int(session.state?.elapsed(at: Date()) ?? 0)) { done in
                 saved = true
@@ -84,7 +89,8 @@ struct SessionView: View {
         .alert("You finished \(finished?.title ?? "your book")!", isPresented: Binding(get: { finished != nil }, set: { _ in })) {
             Button("Put it on the shelf") { finished = nil; close() }
         }
-        .onAppear { if finishRequested { finish() } }
+        .onAppear { if finishRequested { finish() } else { askIfForgotten() } }
+        .onChange(of: scenePhase) { if scenePhase == .active { askIfForgotten() } }
         .onChange(of: finishRequested) { if finishRequested { finish() } }
     }
 
@@ -102,11 +108,16 @@ struct SessionView: View {
     private func hint(_ elapsed: TimeInterval, _ speed: Double?) -> String {
         guard session.state?.isRunning == true else { return "Paused" }
         if let book, book.isAudio {
-            let place = min(book.audioLength, book.audioPosition + Int(elapsed * book.speed))
-            return "About \(place.hoursMinutes) of \(book.audioLength.hoursMinutes) at \(book.speed.formatted())×"
+            let heard = book.audioPosition + Int(elapsed * book.speed)
+            let place = book.audioLength > 0 ? min(book.audioLength, heard) : heard
+            return "About \(place.hoursMinutes)\(book.audioLength > 0 ? " of \(book.audioLength.hoursMinutes)" : "") at \(book.speed.formatted())×"
         }
         guard let speed, elapsed >= 60 else { return "Enjoy your book" }
         return "About \(Int(elapsed / 3600 * speed).of("page")) at your usual speed"
+    }
+
+    private func askIfForgotten() {
+        if logging == nil, !finishRequested, session.state?.isForgotten(at: Date()) == true { asksIfReading = true }
     }
 
     private func finish() {

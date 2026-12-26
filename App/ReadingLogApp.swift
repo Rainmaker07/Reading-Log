@@ -4,12 +4,15 @@ import SwiftData
 @main
 struct ReadingLogApp: App {
     init() {
+        ReadingActions.didFail = SaveProblem.tell
+        ReadingActions.didSave = Reminders.update
+        ReadingActions.fillInDays(in: Store.container.mainContext)
         if Demo.isOn { DemoData.fill() }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            StatsProvider(content: RootView())
                 .environmentObject(SettingsStore.shared)
                 .environmentObject(SessionManager.shared)
                 .preferredColorScheme(Demo.isDark ? .dark : nil)
@@ -18,10 +21,57 @@ struct ReadingLogApp: App {
     }
 }
 
+extension EnvironmentValues {
+    /// The whole log, added up once for every screen.
+    @Entry var stats = Stats(entries: [], settings: ReadingSettings())
+    /// Changes at midnight, so no screen keeps showing yesterday.
+    @Entry var today = Date()
+}
+
+/// Works out the statistics when the log, a goal or the day changes, and shares them.
+private struct StatsProvider<Content: View>: View {
+    let content: Content
+
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.scenePhase) private var scenePhase
+    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @State private var today = Date()
+
+    var body: some View {
+        content
+            .environment(\.stats, Stats(entries: entries.map(\.info), settings: settings.value))
+            .environment(\.today, today)
+            .onChange(of: scenePhase, initial: true) {
+                guard scenePhase == .active else { return }
+                today = Date()
+                Reminders.update()
+                BookDetails.fill(in: Store.container.mainContext)
+            }
+            .onChange(of: settings.value) { Reminders.update() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
+    }
+}
+
+/// Says so when something could not be saved, whatever is open at the time.
+@MainActor
+enum SaveProblem {
+    static func tell() {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+        guard var top = scene?.keyWindow?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        guard !(top is UIAlertController) else { return }
+        let alert = UIAlertController(title: "That wasn't saved",
+                                      message: "Check that your iPhone has free space, then try again.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        top.present(alert, animated: true)
+    }
+}
+
 enum AppTab: Hashable { case today, goals, journey, library, search }
 
 struct RootView: View {
     @EnvironmentObject private var session: SessionManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = AppTab.today
     @State private var showSession = false
     @State private var finishRequested = false
@@ -40,6 +90,10 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showSession) {
             SessionView(finishRequested: $finishRequested)
+        }
+        .onChange(of: scenePhase, initial: true) {
+            // Opens the session, which then asks. A form that is open is not taken away.
+            if scenePhase == .active, session.state?.isForgotten(at: Date()) == true, !Sheets.shared.isOpen { showSession = true }
         }
         .onOpenURL { url in
             guard session.state != nil else { return }

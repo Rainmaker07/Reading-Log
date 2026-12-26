@@ -6,6 +6,8 @@ struct LibraryView: View {
     @Query(sort: \Book.addedAt, order: .reverse) private var books: [Book]
     @State private var showAdd = false
     @State private var editing: Book?
+    @State private var showQuotes = false
+    @State private var showData = false
 
     var body: some View {
         NavigationStack {
@@ -14,8 +16,9 @@ struct LibraryView: View {
                     if books.isEmpty {
                         ContentUnavailableView {
                             Label("No books yet", systemImage: "books.vertical")
-                        } description: { Text("Search, scan a barcode or type one in.") } actions: {
+                        } description: { Text("Search, scan a barcode, or bring them over from Goodreads or StoryGraph.") } actions: {
                             Button("Add a book") { showAdd = true }.buttonStyle(.glassProminent)
+                            Button("Import books") { showData = true }.buttonStyle(.glass)
                         }
                     }
                     ForEach(BookStatus.allCases) { status in
@@ -28,9 +31,17 @@ struct LibraryView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Library")
-            .toolbar { Button("Add a book", systemImage: "plus") { showAdd = true } }
+            .toolbar {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Quotes and notes", systemImage: "quote.opening") { showQuotes = true }
+                    Button("Import and backup", systemImage: "arrow.up.arrow.down") { showData = true }
+                }
+                Button("Add a book", systemImage: "plus") { showAdd = true }
+            }
             .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
-            .sheet(item: $editing) { BookEditor(book: $0).closesForSession() }
+            .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
+            .sheet(isPresented: $showQuotes) { QuotesView().closesForSession() }
+            .sheet(isPresented: $showData) { DataView().closesForSession() }
         }
     }
 
@@ -51,6 +62,7 @@ struct LibraryView: View {
                                 CoverView(book: book, width: 112)
                                 Text(book.status == .reading ? "\(Int(book.progress * 100))%" : book.title)
                                     .font(.subheadline.weight(.semibold)).lineLimit(1).frame(width: 112, alignment: .leading)
+                                if book.rating > 0 { Stars(rating: book.rating, size: 13) }
                             }
                         }
                         .buttonStyle(.plain)

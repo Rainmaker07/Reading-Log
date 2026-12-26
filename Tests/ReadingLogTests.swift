@@ -458,6 +458,48 @@ final class ActionTests: XCTestCase {
     }
 }
 
+/// The log as builds 6 to 10 stored it, before rereads, ratings and days of their own.
+enum SecondVersion: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
+    static var models: [any PersistentModel.Type] { [Book.self, ReadingEntry.self] }
+
+    @Model final class Book {
+        var id: UUID = UUID()
+        var title: String = ""
+        var author: String = ""
+        var totalPages: Int = 0
+        var currentPage: Int = 0
+        var colorRaw: Int = 0
+        @Attribute(.externalStorage) var coverData: Data?
+        var isbn: String?
+        var statusRaw: String = "reading"
+        var addedAt: Date = Date()
+        var finishedAt: Date?
+        var targetDate: Date?
+        var formatRaw: String = "print"
+        var audioLength: Int = 0
+        var audioPosition: Int = 0
+        var speed: Double = 1
+        @Relationship(deleteRule: .nullify, inverse: \SecondVersion.ReadingEntry.book) var entries: [SecondVersion.ReadingEntry] = []
+        init(title: String, finishedAt: Date) { self.title = title; totalPages = 100; currentPage = 100; statusRaw = "finished"; self.finishedAt = finishedAt }
+    }
+
+    @Model final class ReadingEntry {
+        var id: UUID = UUID()
+        var date: Date = Date()
+        var addedAt: Date = Date()
+        var pages: Int = 0
+        var seconds: Int = 0
+        var note: String = ""
+        var colorRaw: Int = 0
+        var finishedBook: Bool = false
+        var isAudio: Bool = false
+        var audioAdvance: Int = 0
+        var book: SecondVersion.Book?
+        init(pages: Int, date: Date, book: SecondVersion.Book) { self.pages = pages; self.date = date; self.book = book }
+    }
+}
+
 /// The log as builds 1 to 5 stored it, before audiobooks.
 enum FirstVersion: VersionedSchema {
     static let versionIdentifier = Schema.Version(1, 0, 0)
@@ -495,6 +537,33 @@ enum FirstVersion: VersionedSchema {
 
 @MainActor
 final class UpgradeTests: XCTestCase {
+    func testTheLogOfBuild10GetsItsDays() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "ReadingLog.store")
+        let date = Date(timeIntervalSince1970: 1_750_000_000)
+        try autoreleasepool {
+            let schema = Schema(versionedSchema: SecondVersion.self)
+            let old = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+            let context = ModelContext(old)
+            let book = SecondVersion.Book(title: "Emma", finishedAt: date)
+            context.insert(book)
+            context.insert(SecondVersion.ReadingEntry(pages: 12, date: date, book: book))
+            try context.save()
+        }
+        let schema = Schema([Book.self, ReadingEntry.self])
+        let new = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none))
+        let context = ModelContext(new)
+        ReadingActions.fillInDays(in: context)
+        let book = try XCTUnwrap(context.fetch(FetchDescriptor<Book>()).first)
+        XCTAssertEqual(book.finishes, [date])
+        XCTAssertEqual(book.rating, 0)
+        XCTAssertFalse(book.needsDetails)
+        let entry = try XCTUnwrap(book.entries.first)
+        XCTAssertEqual(entry.dayKey, Stats.dayKey(date, .current))
+        XCTAssertTrue(entry.movesBook)
+    }
+
     func testAnOlderLogOpensWithEverythingInIt() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

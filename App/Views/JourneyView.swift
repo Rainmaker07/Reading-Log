@@ -6,11 +6,13 @@ struct JourneyView: View {
     struct Day: Identifiable { var date: Date; var id: Date { date } }
 
     @EnvironmentObject private var settings: SettingsStore
-    @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
+    @Environment(\.stats) private var stats
+    @Environment(\.today) private var now
     @Query private var books: [Book]
     @State private var span = Span.month
     @State private var anchor = Date()
     @State private var selected: Day?
+    @State private var showWrapped = false
 
     private let calendar = Calendar.current
     private var component: Calendar.Component {
@@ -26,7 +28,7 @@ struct JourneyView: View {
     }
 
     var body: some View {
-        let stats = Stats(entries: entries.map(\.info), settings: settings.value)
+        let recap = Recap(stats, in: interval, today: now)
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
@@ -40,13 +42,14 @@ struct JourneyView: View {
                                 Text(title).font(.title3.bold())
                                 Spacer()
                                 Button("Earlier", systemImage: "chevron.left") { move(-1) }
-                                Button("Later", systemImage: "chevron.right") { move(1) }.disabled(interval.end > Date())
+                                Button("Later", systemImage: "chevron.right") { move(1) }.disabled(interval.end > now)
                             }
                             .labelStyle(.iconOnly).font(.headline)
-                            if span == .year { yearBars(stats) } else { dayGrid(stats) }
-                            totals
+                            if span == .year { yearBars } else { dayGrid }
+                            totals(recap)
                         }
                     }
+                    if span != .week, !recap.isEmpty || !books.finishes(in: interval).isEmpty { wrappedButton }
                     stackCard
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -54,6 +57,14 @@ struct JourneyView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Journey")
             .sheet(item: $selected) { DayDetail(day: $0.date).closesForSession() }
+            .fullScreenCover(isPresented: $showWrapped) {
+                WrappedView(recap: recap, title: title, finishes: books.finishes(in: interval),
+                            topBook: books.first { $0.id == recap.topBookID }).closesForSession()
+            }
+            .onChange(of: now) { old, new in
+                // Someone looking at the current month moves along with it.
+                if calendar.isDate(anchor, equalTo: old, toGranularity: component) { anchor = new }
+            }
         }
     }
 
@@ -71,7 +82,26 @@ struct JourneyView: View {
         return all
     }
 
-    private func dayGrid(_ stats: Stats) -> some View {
+    private var wrappedButton: some View {
+        Button { showWrapped = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles").font(.title2.bold())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(title) wrapped").font(.headline)
+                    Text(interval.end > now ? "Your reading so far, to look back on and share" : "Look back on it, and share it").font(.subheadline)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.headline)
+            }
+            .foregroundStyle(.white)
+            .padding(18)
+            .background(CoverColor.plum.color, in: .rect(cornerRadius: 26))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("wrapped")
+    }
+
+    private var dayGrid: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
         let lead = (calendar.component(.weekday, from: interval.start) - calendar.firstWeekday + 7) % 7
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
@@ -83,8 +113,8 @@ struct JourneyView: View {
             ForEach(0..<lead, id: \.self) { i in Color.clear.frame(height: 1).id("blank\(i)") }
             ForEach(days, id: \.self) { day in
                 let picture = settings.value.companion(on: day)
-                let today = calendar.isDateInToday(day)
-                let future = day > Date()
+                let today = calendar.isDate(day, inSameDayAs: now)
+                let future = day > now
                 Button { selected = Day(date: day) } label: {
                     VStack(spacing: 2) {
                         CompanionView(companion: picture, layers: stats.layers(on: day), detail: .none,
@@ -98,12 +128,12 @@ struct JourneyView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(future)
-                .accessibilityLabel("\(day.formatted(.dateTime.day().month(.wide))), \(stats.total(on: day)) \(settings.value.unit.title.lowercased())")
+                .accessibilityLabel("\(day.formatted(.dateTime.day().month(.wide))), \(stats.total(on: day)) \(stats.goal(on: day).unit.title.lowercased())")
             }
         }
     }
 
-    private func yearBars(_ stats: Stats) -> some View {
+    private var yearBars: some View {
         let sums = stats.monthTotals(inYearOf: anchor)
         let months = sums.indices.compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
         let top = max(1, sums.max() ?? 1)
@@ -124,16 +154,12 @@ struct JourneyView: View {
         .frame(height: 180)
     }
 
-    private var totals: some View {
-        let inside = entries.filter { $0.date >= interval.start && $0.date < interval.end }
-        let daysRead = Set(inside.map { calendar.startOfDay(for: $0.date) }).count
-        let reading = inside.filter { !$0.isAudio }.reduce(0) { $0 + $1.seconds }
-        let listening = inside.filter(\.isAudio).reduce(0) { $0 + $1.seconds }
-        return HStack {
-            figure("\(inside.reduce(0) { $0 + $1.pages })", "pages")
-            figure(reading.hoursMinutes, "reading")
-            if listening > 0 { figure(listening.hoursMinutes, "listening") }
-            figure("\(daysRead)", daysRead == 1 ? "day" : "days")
+    private func totals(_ recap: Recap) -> some View {
+        HStack {
+            figure("\(recap.pages)", "pages")
+            figure(recap.readingSeconds.hoursMinutes, "reading")
+            if recap.listeningSeconds > 0 { figure(recap.listeningSeconds.hoursMinutes, "listening") }
+            figure("\(recap.daysRead)", recap.daysRead == 1 ? "day" : "days")
         }
     }
 
@@ -147,7 +173,7 @@ struct JourneyView: View {
     }
 
     private var stackCard: some View {
-        let done = Array(books.finished(inYearOf: Date(), calendar: calendar).reversed())
+        let done = Array(books.finished(inYearOf: now, calendar: calendar).reversed())
         let thickness = done.map { 0.3 + Double($0.stackPages) * 0.005 }
         let height = thickness.reduce(0, +)
         return HStack(alignment: .bottom, spacing: 12) {
@@ -201,52 +227,56 @@ struct StackMilestone {
 
 struct DayDetail: View {
     let day: Date
+    private let key: String
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.stats) private var stats
     @EnvironmentObject private var settings: SettingsStore
     @Query private var entries: [ReadingEntry]
+    @State private var editing: EntryEditor.Kind?
 
     init(day: Date) {
         self.day = day
-        let start = Calendar.current.startOfDay(for: day)
-        let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
-        _entries = Query(filter: #Predicate<ReadingEntry> { $0.date >= start && $0.date < end }, sort: \.date)
+        let key = Stats.dayKey(day, .current)
+        self.key = key
+        _entries = Query(filter: #Predicate<ReadingEntry> { $0.dayKey == key }, sort: \.date)
     }
 
+    private var weekday: Int { Calendar.current.component(.weekday, from: day) }
+
     var body: some View {
+        let goal = stats.goal(on: day)
         NavigationStack {
             List {
-                CompanionView(companion: settings.value.companion(on: day),
-                              layers: Stats(entries: entries.map(\.info), settings: settings.value).layers(on: day),
-                              base: Color(.systemGray5))
-                    .frame(height: 170).frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                VStack(spacing: 8) {
+                    CompanionView(companion: settings.value.companion(on: day), layers: stats.layers(on: day), base: Color(.systemGray5))
+                        .frame(height: 170)
+                    Text("\(stats.total(on: day)) of \(goal.amount) \(goal.unit.title.lowercased())").font(.headline)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
                 Section {
                     ForEach(entries) { entry in
-                        HStack(spacing: 12) {
-                            Circle().fill(entry.info.color.color).frame(width: 14)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.book?.title ?? "No book").font(.headline)
-                                Text(summary(entry)).font(.subheadline).foregroundStyle(.secondary)
-                                if !entry.note.isEmpty { Text(entry.note).font(.callout).italic() }
-                            }
-                        }
+                        Button { editing = .edit(entry) } label: { EntryRow(entry: entry) }.buttonStyle(.plain)
                     }
                     .onDelete { offsets in offsets.map { entries[$0] }.forEach { ReadingActions.delete($0, in: context) } }
-                    if entries.isEmpty { Text("Nothing logged").foregroundStyle(.secondary) }
-                } footer: { if !entries.isEmpty { Text("Swipe an entry to delete it.") } }
+                    Button("Add reading", systemImage: "plus") { editing = .add(day) }
+                } footer: { if !entries.isEmpty { Text("Tap an entry to change it, or swipe to delete it.") } }
+                Section {
+                    if settings.value.restWeekdays.contains(weekday) {
+                        Text("Every \(day.formatted(.dateTime.weekday(.wide))) is a rest day").foregroundStyle(.secondary)
+                    } else {
+                        Toggle("Rest day", isOn: Binding(
+                            get: { settings.value.restDays.contains(key) },
+                            set: { if $0 { settings.value.restDays.insert(key) } else { settings.value.restDays.remove(key) } }))
+                    }
+                } footer: { Text("A rest day never breaks your streak.") }
             }
             .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    private func summary(_ e: ReadingEntry) -> String {
-        var parts = [e.date.formatted(date: .omitted, time: .shortened)]
-        if e.pages > 0 { parts.append(e.pages.of("page")) }
-        if e.seconds >= 60 { parts.append("\(e.seconds / 60) min\(e.isAudio ? " listened" : "")") }
-        return parts.joined(separator: ", ")
+        .sheet(item: $editing) { EntryEditor($0).closesForSession() }
     }
 }

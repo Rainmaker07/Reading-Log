@@ -105,6 +105,10 @@ final class ScreenTests: XCTestCase {
         app.buttons["minuteUp"].tap()
         snap("13-log-audiobook")
         app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Discard changes"].waitForExistence(timeout: 5))
+        snap("16-discard")
+        app.buttons["Discard changes"].tap()
+        XCTAssertTrue(app.buttons["timer"].waitForExistence(timeout: 5))
         app.buttons["timer"].tap()
         XCTAssertTrue(app.buttons["finishSession"].waitForExistence(timeout: 5))
         sleep(2)
@@ -129,6 +133,116 @@ final class ScreenTests: XCTestCase {
         app.tabBars.buttons["Today"].tap()
         XCTAssertTrue(app.buttons["add15"].waitForExistence(timeout: 5))
         snap("11-today-minutes")
+    }
+
+    func testTypingAPageAndReachingTheGoal() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["currentBook"].waitForExistence(timeout: 20))
+        app.buttons["currentBook"].tap()
+        XCTAssertTrue(app.buttons["page"].waitForExistence(timeout: 5))
+        app.buttons["page"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("412")
+        snap("17-type-page")
+        app.alerts.buttons["Set"].tap()
+        XCTAssertTrue(app.staticTexts["+20 pages"].waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 5))
+        XCTAssertEqual(total(app), "52")
+        usleep(900_000)
+        snap("18-celebration")
+    }
+
+    func testBookPage() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["Emma, Jane Austen"].tap()
+        XCTAssertTrue(app.navigationBars["Emma"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.descendants(matching: .any)["rating"].firstMatch.value as? String, "5 of 5 stars")
+        snap("60-book-page")
+        app.navigationBars["Emma"].buttons["Edit"].tap()
+        XCTAssertTrue(app.navigationBars["Edit book"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        snap("61-edit-finished")
+        app.navigationBars["Edit book"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Read again"].waitForExistence(timeout: 5))
+        app.buttons["Read again"].tap()
+        XCTAssertTrue(app.buttons["Log reading"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        sleep(1)
+        snap("62-reading-again")
+    }
+
+    func testDayAndEntries() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Journey"].tap()
+        app.buttons["Week"].tap()
+        let today = Date().formatted(.dateTime.day().month(.wide))
+        let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", today + ",")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
+        XCTAssertTrue(app.buttons["Add reading"].waitForExistence(timeout: 5))
+        snap("63-day")
+        app.buttons["Add reading"].tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+        let pages = app.textFields["Pages"]
+        pages.tap()
+        pages.typeText("9")
+        snap("64-add-to-day")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Add reading"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["41 of 50 pages"].waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '9 pages'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Edit entry"].waitForExistence(timeout: 5))
+        snap("65-edit-entry")
+    }
+
+    func testWrapped() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Journey"].tap()
+        app.buttons["Year"].tap()
+        XCTAssertTrue(app.buttons["wrapped"].waitForExistence(timeout: 5))
+        app.buttons["wrapped"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        for card in 1...8 {
+            sleep(1)
+            snap("70-wrapped-\(card)")
+            if app.buttons["Share"].isHittable { break }
+            app.swipeLeft()
+        }
+        XCTAssertTrue(app.buttons["Share"].isHittable)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.navigationBars["Journey"].waitForExistence(timeout: 5))
+    }
+
+    func testQuotesBackupAndGoalOptions() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["More"].tap()
+        app.buttons["Quotes and notes"].tap()
+        XCTAssertTrue(app.navigationBars["Quotes and notes"].waitForExistence(timeout: 5))
+        snap("66-quotes")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["More"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.buttons["More"].tap()
+        app.buttons["Import and backup"].tap()
+        XCTAssertTrue(app.buttons["Save a backup"].waitForExistence(timeout: 5))
+        snap("67-import-backup")
+        app.buttons["Close"].firstMatch.tap()
+        app.tabBars.buttons["Goals"].tap()
+        app.buttons["Edit goals"].tap()
+        XCTAssertTrue(app.switches["Daily reminder"].waitForExistence(timeout: 5))
+        app.buttons["Quick buttons"].tap()
+        XCTAssertTrue(app.navigationBars["Quick buttons"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("68-quick-buttons")
     }
 
     func testDarkMode() {
