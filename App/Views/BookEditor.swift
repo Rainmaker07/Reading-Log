@@ -73,7 +73,7 @@ struct BookEditor: View {
                 draft.coverData = data
                 // The catalogue's cover must not come back over your own choice.
                 hasOwnCover = true
-                if !pickedColor, let data, let color = OpenLibrary.color(of: data) { draft.color = color }
+                if book == nil, !pickedColor, let data, let color = OpenLibrary.color(of: data) { draft.color = color }
             }
             .closesForSession()
         }

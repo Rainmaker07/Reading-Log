@@ -276,7 +276,7 @@ struct DayDetail: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .sheet(item: $editing) { EntryEditor($0).closesForSession() }
     }
 }
