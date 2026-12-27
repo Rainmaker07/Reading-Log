@@ -13,7 +13,7 @@ final class BookSearch {
     @ObservationIgnored private let pause: Duration
     @ObservationIgnored private let find: @MainActor (String) async throws -> [FoundBook]
 
-    init(pause: Duration = .milliseconds(400), find: @escaping @MainActor (String) async throws -> [FoundBook] = { try await OpenLibrary.search($0) }) {
+    init(pause: Duration = .milliseconds(400), find: @escaping @MainActor (String) async throws -> [FoundBook] = { try await Catalogue.search($0) }) {
         self.pause = pause
         self.find = find
     }

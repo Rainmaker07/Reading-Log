@@ -199,6 +199,42 @@ final class ArtTests: XCTestCase {
 }
 
 final class CatalogueTests: XCTestCase {
+    func testDecodesGoogleBooks() throws {
+        let json = #"{"items":[{"id":"a","volumeInfo":{"title":"Emma","authors":["Jane Austen"],"publishedDate":"2009-05-01","pageCount":474,"imageLinks":{"thumbnail":"http://books.google.com/x?id=a&zoom=1&edge=curl"}}},{"id":"b","volumeInfo":{}}]}"#
+        let books = try GoogleBooks.decode(Data(json.utf8))
+        XCTAssertEqual(books[0].year, 2009)
+        XCTAssertEqual(books[0].pages, 474)
+        XCTAssertEqual(books[0].coverURL?.absoluteString, "https://books.google.com/x?id=a&zoom=1")
+        XCTAssertEqual(books[1].title, "Untitled")
+        XCTAssertFalse(books[1].hasCover)
+        XCTAssertEqual(try GoogleBooks.decode(Data(#"{"totalItems":0}"#.utf8)), [])
+    }
+
+    func testAsksGoogleWithTheKeyAndTheAppsName() {
+        let request = GoogleBooks.request("isbn:9781427218377", key: "k", bundleID: "app.id")
+        XCTAssertTrue(request.url?.query?.contains("key=k") == true)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Ios-Bundle-Identifier"), "app.id")
+        XCTAssertFalse(GoogleBooks.request("emma", key: "", bundleID: nil).url?.query?.contains("key=") == true)
+    }
+
+    func testGoogleIsOnlyAskedWhenOpenLibraryHasNothing() async throws {
+        let book = FoundBook(id: "g", title: "G", author: "", pages: 0)
+        let other = FoundBook(id: "o", title: "O", author: "", pages: 0)
+        let offline: (String) async throws -> [FoundBook] = { _ in throw URLError(.notConnectedToInternet) }
+        var found = try await Catalogue.search("x", first: { _ in [other] }, second: { _ in [book] })
+        XCTAssertEqual(found, [other])
+        found = try await Catalogue.search("x", first: { _ in [] }, second: { _ in [book] })
+        XCTAssertEqual(found, [book])
+        found = try await Catalogue.search("x", first: { _ in [] }, second: offline)
+        XCTAssertEqual(found, [])
+        found = try await Catalogue.search("x", first: offline, second: { _ in [book] })
+        XCTAssertEqual(found, [book])
+        do {
+            _ = try await Catalogue.search("x", first: offline, second: { _ in [] })
+            XCTFail("Being offline is not the same as finding nothing")
+        } catch {}
+    }
+
     func testRecognisesISBNs() {
         XCTAssertEqual(OpenLibrary.isbn("978-0-14-143958-7"), "9780141439587")
         XCTAssertEqual(OpenLibrary.isbn("0-8044-2957-x"), "080442957X")

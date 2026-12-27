@@ -19,7 +19,7 @@ enum BookDetails {
                 do {
                     let found = try await search(book)
                     var cover: Data?
-                    if book.modelContext != nil, book.coverData == nil, let match = found.first(where: { $0.coverID != nil }) {
+                    if book.modelContext != nil, book.coverData == nil, let match = found.first(where: { $0.hasCover }) {
                         cover = await OpenLibrary.cover(for: match)
                     }
                     // It may have been deleted in the meantime.
@@ -41,10 +41,10 @@ enum BookDetails {
     private static func search(_ book: Book) async throws -> [FoundBook] {
         let words = "\(book.title) \(book.author)"
         if let isbn = book.isbn {
-            let found = try await OpenLibrary.search("isbn:\(isbn)")
+            let found = try await Catalogue.search("isbn:\(isbn)")
             if !found.isEmpty { return found }
         }
-        return try await OpenLibrary.search(words)
+        return try await Catalogue.search(words)
     }
 
     static func apply(_ found: [FoundBook], cover: Data?, to book: Book) {

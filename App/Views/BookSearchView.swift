@@ -68,7 +68,7 @@ struct BookSearchView: View {
                     Button("Scan a barcode", systemImage: "barcode.viewfinder") { Task { await scan() } }
                 }
                 Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft() }
-            } footer: { Text("Book details come from Open Library.") }
+            } footer: { Text("Book details come from Open Library and Google Books.") }
         }
         if !mine.isEmpty {
             Section("Your library") {
@@ -92,7 +92,7 @@ struct BookSearchView: View {
         switch search.phase {
         case .loading: HStack { Spacer(); ProgressView(); Spacer() }
         case .failed:
-            Label("Couldn't reach Open Library. Check your connection, or type the book in.", systemImage: "wifi.exclamationmark")
+            Label("Couldn't search right now. Check your connection, or type the book in.", systemImage: "wifi.exclamationmark")
                 .foregroundStyle(quiet)
             Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft(title: text) }
         case .done where search.results.isEmpty:

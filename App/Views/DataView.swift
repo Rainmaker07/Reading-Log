@@ -30,7 +30,7 @@ struct DataView: View {
                     Text("""
                     Goodreads: on its website, open My Books, then Import and export, and choose Export Library.
                     StoryGraph: open Manage Account and choose Export StoryGraph Library.
-                    Save the file on your iPhone, then choose it here. Covers and missing page counts are looked up on Open Library afterwards.
+                    Save the file on your iPhone, then choose it here. Covers and missing page counts are looked up online afterwards.
                     """)
                 }
                 Section {

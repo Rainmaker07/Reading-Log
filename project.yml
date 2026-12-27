@@ -9,6 +9,8 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Set from a repository secret for TestFlight builds. Never commit a key.
+    GOOGLE_BOOKS_KEY: ""
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -35,6 +37,7 @@ targets:
         CFBundleDisplayName: Reading Log
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GoogleBooksKey: $(GOOGLE_BOOKS_KEY)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: The camera scans the barcode on a book to find it for you, and takes photos of covers.

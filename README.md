@@ -19,4 +19,6 @@ Every push runs the tests on a GitHub Mac runner. If they pass, the build is sig
 | `ASC_ISSUER_ID` | The issuer ID above the key list |
 | `APPLE_TEAM_ID` | Your 10-character team ID |
 
+`GOOGLE_BOOKS_KEY` is optional: a Google Books API key, used when Open Library doesn't have a book.
+
 The bundle ID is `com.rainmaker07.readinglog`. The app must exist in App Store Connect before the first upload.

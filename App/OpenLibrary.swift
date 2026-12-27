@@ -8,8 +8,11 @@ struct FoundBook: Identifiable, Hashable {
     var pages: Int
     var year: Int?
     var coverID: Int?
+    /// A cover kept somewhere else than Open Library.
+    var imageURL: URL?
 
-    var coverURL: URL? { coverID.flatMap { OpenLibrary.coverURL($0, "M") } }
+    var coverURL: URL? { coverID.flatMap { OpenLibrary.coverURL($0, "M") } ?? imageURL }
+    var hasCover: Bool { coverURL != nil }
 }
 
 /// Book details from Open Library, a free catalogue that needs no account.
@@ -82,12 +85,18 @@ enum OpenLibrary {
     }
 
     static func cover(for book: FoundBook) async -> Data? {
-        guard let id = book.coverID else { return nil }
-        return await cover(id: id)
+        if let id = book.coverID { return await cover(id: id) }
+        guard let url = book.imageURL else { return nil }
+        return await picture(at: url)
     }
 
     static func cover(id: Int) async -> Data? {
-        guard let url = coverURL(id, "L"), let (data, response) = try? await URLSession.shared.data(from: url),
+        guard let url = coverURL(id, "L") else { return nil }
+        return await picture(at: url)
+    }
+
+    private static func picture(at url: URL) async -> Data? {
+        guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil else { return nil }
         return data
     }
