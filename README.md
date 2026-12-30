@@ -25,12 +25,12 @@ The bundle ID is `com.rainmaker07.readinglog`. The app must exist in App Store C
 
 ## Reading together
 
-Uses Apple's iCloud (CloudKit), and needs setting up once:
+Shares through Firebase, so iPhone and Android can be in one group. It needs setting up once:
 
-1. In the Apple developer site, under Identifiers, open `com.rainmaker07.readinglog`, tick **iCloud** with **CloudKit support**, and give it the container `iCloud.com.rainmaker07.readinglog`.
-2. In the [CloudKit Console](https://icloud.developer.apple.com/dashboard), open that container. Under **Schema > Record Types**, add `Profile` with the fields `room` (String) and `sealed` (Bytes).
-3. Under **Schema > Indexes**, add a **Queryable** index on `room` for `Profile`.
-4. Choose **Deploy Schema Changes** to send it to Production.
+1. A Firebase project with **Anonymous** sign-in switched on and a **Firestore** database with the rules in `server/firestore.rules`.
+2. For notifications, a Cloudflare Worker running `server/push-worker.js`, with an APNs key and a Firebase service account.
+3. These repository secrets: `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `PUSH_URL`, and for Android `FIREBASE_SENDER_ID` and `FIREBASE_ANDROID_APP_ID`.
 
-Without step 1 the app is uploaded to TestFlight without reading together, and the run says so.
-Each person's details are locked with the group's invite code before they leave the phone.
+Without the first two secrets the app is built with reading together switched off, and the run says so.
+Each person's details are locked with the group's invite code before they leave the phone. Your own log stays on your phone and in its backup.
+

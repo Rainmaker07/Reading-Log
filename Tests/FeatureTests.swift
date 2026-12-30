@@ -198,6 +198,18 @@ final class TogetherTests: XCTestCase {
 }
 
 final class TogetherNewsTests: XCTestCase {
+    /// The Android app tests the same code and the same locked text, so the two can read each other.
+    func testReadsWhatAnotherPhoneWrote() throws {
+        let code = try XCTUnwrap(GroupCode("Join with this: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"))
+        XCTAssertEqual(code.room, "0db2e0a173c2a4b2c08c7108a0a3a6aa")
+        let locked = try XCTUnwrap(Data(base64Encoded: "AAECAwQFBgcICQoLPCC7fqiHp2mve7ep3NhaQaP06VWdHn1GGEWk63xLLJIjZd6YzrV3/FaeX9W4tRgI3mlQvXTjj/od80tgOtnVzMIM9Ez+4RBMLGWIQs+tbYBd77sRVFlzE4DRvu4dhtzjv4t73IQaszj3eByIaFdHUotFTovBrkz0Kd1t7aCAB2DSIWij0PXncyqFKdVY+HbiDsTRBQUho3q8c8hVjrudgva1pDXLuqETxkHx2v3h88/1obgAsYtR9gSxpecwsMSHdiKo1i3/taZbOaHEgGHq+bxS2FRTdd6WFOK4/WEzrZdxAe6P3hAxFWJ3iDiFbFBxiuHcFPlDq583EEURqaZi+jahl+L+vyZKVeVSN5kYFir42qW55fijlVF0FnNjkJhxISGwapbl7HbmHgB6OruS5rTqeSos7Ls1ohE/fv4facnr5ApF/wVa04PCWQx98XkD53/1vrwstTp5k0hWvYE1onUP277wMQG4ApWEAbWZQgrimHoVh59nsr3fFKehe3kQw+K2tvJ1uqjEA9xFHjtvq8IpHtrrSTyzHyr+dmHGmT9qLTYCt7g/FYKC/DSelMPAIBY5H9ZgRCBF1ltKtSj3P4jQQw=="))
+        let profile = try XCTUnwrap(code.open(locked))
+        XCTAssertEqual(profile.name, "Ana")
+        XCTAssertEqual(profile.events?.first?.title, "Emma")
+        XCTAssertEqual(profile.reads?["b"]?.notes.first?.at, 0.25)
+        XCTAssertEqual(code.open(try code.seal(profile)), profile)
+    }
+
     @MainActor
     func testWhatAnOlderVersionSavedIsKept() throws {
         let old = #"{"code":"abc","member":"m","name":"Sam","sharesPicture":false,"sharesStreak":true,"sharesBook":true,"sharesChallenges":true,"cheers":{},"friends":[]}"#
