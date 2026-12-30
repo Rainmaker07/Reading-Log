@@ -239,3 +239,25 @@ final class CoverSearchTests: XCTestCase {
         XCTAssertEqual(BookDetails.plainTitle("Emma"), "Emma")
     }
 }
+
+final class PercentAndLanguageTests: XCTestCase {
+    func testPercentAndPagesAgree() {
+        for total in [100, 101, 333, 904] {
+            for percent in 0...100 { XCTAssertEqual(Percent.of(Percent.page(percent, of: total), total), percent, "\(percent)% of \(total)") }
+        }
+        XCTAssertEqual(Percent.page(100, of: 37), 37)
+        XCTAssertEqual(Percent.of(10, 0), 0)
+    }
+
+    func testLanguageFiltersSearchesButNotISBNs() {
+        func query(_ text: String, _ language: SearchLanguage) -> String {
+            GoogleBooks.request(text, key: "", bundleID: nil, language: language).url?.query ?? ""
+        }
+        XCTAssertTrue(query("emma", .english).contains("langRestrict=en"))
+        XCTAssertFalse(query("isbn:9780141439587", .english).contains("langRestrict"))
+        XCTAssertFalse(query("emma", .any).contains("langRestrict"))
+        let books = [FoundBook(id: "a", title: "A", author: "", pages: 0, language: "german"), FoundBook(id: "b", title: "B", author: "", pages: 0)]
+        XCTAssertEqual(SearchLanguage.english.filter(books).map(\.id), ["b"])
+        XCTAssertEqual(SearchLanguage.any.filter(books).count, 2)
+    }
+}

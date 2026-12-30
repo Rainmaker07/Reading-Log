@@ -14,6 +14,7 @@ enum Audible {
         var product_images: [String: String]?
         var release_date: String?
         var category_ladders: [Ladder]?
+        var language: String?
     }
     private struct NexusBook: Decodable {
         var asin: String
@@ -23,8 +24,9 @@ enum Audible {
         var image: String?
         var releaseDate: String?
         var genres: [Named]?
+        var language: String?
 
-        private enum Key: String, CodingKey { case asin, title, authors, runtimeLengthMin, image, releaseDate, genres }
+        private enum Key: String, CodingKey { case asin, title, authors, runtimeLengthMin, image, releaseDate, genres, language }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
             asin = try c.decode(String.self, forKey: .asin)
@@ -36,6 +38,7 @@ enum Audible {
             image = try? c.decode(String.self, forKey: .image)
             releaseDate = try? c.decode(String.self, forKey: .releaseDate)
             genres = try? c.decode([Named].self, forKey: .genres)
+            language = try? c.decode(String.self, forKey: .language)
         }
     }
 
@@ -66,22 +69,22 @@ enum Audible {
     static func decode(_ data: Data) throws -> [FoundBook] {
         try JSONDecoder().decode(Reply.self, from: data).products.compactMap {
             found($0.asin, $0.title, $0.authors, $0.runtime_length_min, $0.product_images?["500"], $0.release_date,
-                  ($0.category_ladders ?? []).flatMap { $0.ladder.map(\.name) })
+                  ($0.category_ladders ?? []).flatMap { $0.ladder.map(\.name) }, $0.language)
         }
     }
 
     static func decodeNexus(_ data: Data) throws -> [FoundBook] {
         try JSONDecoder().decode([NexusBook].self, from: data).compactMap {
-            found($0.asin, $0.title, $0.authors, $0.runtimeLengthMin, $0.image, $0.releaseDate, ($0.genres ?? []).map(\.name))
+            found($0.asin, $0.title, $0.authors, $0.runtimeLengthMin, $0.image, $0.releaseDate, ($0.genres ?? []).map(\.name), $0.language)
         }
     }
 
     /// Without a length it is not an audiobook that can be tracked.
     private static func found(_ asin: String, _ title: String?, _ authors: [Named]?, _ minutes: Int?, _ image: String?,
-                              _ released: String?, _ genres: [String]) -> FoundBook? {
+                              _ released: String?, _ genres: [String], _ language: String?) -> FoundBook? {
         guard let title, let minutes, minutes > 0 else { return nil }
         return FoundBook(id: "audible:" + asin, title: title, author: authors?.first?.name ?? "", pages: 0,
                          year: released.flatMap { Int($0.prefix(4)) }, imageURL: image.flatMap(URL.init(string:)),
-                         audioMinutes: minutes, genre: Genre.guess(genres), source: "Audible")
+                         audioMinutes: minutes, genre: Genre.guess(genres), source: "Audible", language: language)
     }
 }

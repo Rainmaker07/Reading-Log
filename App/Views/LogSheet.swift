@@ -27,6 +27,9 @@ struct LogSheet: View {
     @State private var typedMinutes: Int?
     @State private var date = Date()
     @State private var dateEdited = false
+    /// Print books only. Remembered, as an e-reader shows percentages every time.
+    @AppStorage("logByPercent") private var byPercent = false
+    @State private var isAskingPages = false
 
     init(book: Book, seconds: Int?, onSave: @escaping (Book?) -> Void) {
         self.book = book
@@ -75,14 +78,25 @@ struct LogSheet: View {
                 TextField("Hours", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
                 TextField("Minutes", value: $typedMinutes, format: .number.grouping(.never)).keyboardType(.numberPad)
             } else {
-                TextField("Page", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
+                TextField(byPercent ? "Percent" : "Page", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
             }
             Button("Set", action: useTyped)
             Button("Cancel", role: .cancel) {}
         } message: {
             if book.isAudio { Text("From \(book.audioPosition.hoursMinutes) on, as hours and minutes.") }
+            else if byPercent { Text("From \(Percent.of(book.currentPage, book.totalPages))% on. To go back, edit the book.") }
             else { Text("From page \(book.currentPage) on. To go back, edit the book.") }
         }
+        .alert("How many pages does it have?", isPresented: $isAskingPages) {
+            TextField("Pages", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
+            Button("Set") {
+                if let typed, typed > 0 {
+                    book.totalPages = min(20_000, max(typed, page))
+                    _ = ReadingActions.save(context)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("A percentage is turned into pages, so that your goals add up.") }
         // Logging by hand, the time follows how far you moved.
         .onChange(of: position) {
             if seconds == nil, !timeEdited { minutes = Int((Double(advance) / max(0.5, book.speed) / 60).rounded()) }
@@ -98,6 +112,8 @@ struct LogSheet: View {
             // Kept small first, as huge numbers would overflow.
             let place = min(999, max(0, typed ?? 0)) * 3600 + min(999, max(0, typedMinutes ?? 0)) * 60
             move(to: place)
+        } else if let typed, byPercent {
+            page = min(book.lastPage, max(book.currentPage, Percent.page(typed, of: book.totalPages)))
         } else if let typed {
             page = min(book.lastPage, max(book.currentPage, typed))
         }
@@ -122,24 +138,86 @@ struct LogSheet: View {
     private var printPlace: some View {
         Section {
             VStack(spacing: 14) {
-                typeable(Text(page, format: .number.grouping(.never))
-                    .font(.system(size: 80, weight: .heavy, design: .rounded))
-                    .contentTransition(.numericText(value: Double(page))), "Type the page")
-                    .accessibilityIdentifier("page")
-                Text("+" + added.of("page"))
-                    .font(.headline).foregroundStyle(book.color.text)
-                    .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(book.color.color, in: .capsule)
-                PageRuler(page: $page, range: book.currentPage...book.lastPage, tint: book.color.color)
-                HStack {
-                    step(-1, "minus"); Spacer()
-                    Text(book.totalPages > 0 ? "of \(book.totalPages)" : "Tap the number to type it").foregroundStyle(.secondary); Spacer()
-                    step(1, "plus")
+                Picker("Count in", selection: $byPercent) {
+                    Text("Page").tag(false)
+                    Text("Percent").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if byPercent && book.totalPages <= 0 {
+                    Text("This book has no page count yet.").foregroundStyle(.secondary)
+                    Button("Add its pages") { typed = nil; isAskingPages = true }.buttonStyle(.glassProminent)
+                } else if byPercent {
+                    percentPlace
+                } else {
+                    pagePlace
                 }
             }
             .frame(maxWidth: .infinity)
         }
         .listRowBackground(Color.clear)
+    }
+
+    private func bigNumber(_ value: Int, _ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 80, weight: .heavy, design: .rounded))
+            .contentTransition(.numericText(value: Double(value)))
+    }
+
+    private var addedBadge: some View {
+        Text("+" + added.of("page"))
+            .font(.headline).foregroundStyle(book.color.text)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(book.color.color, in: .capsule)
+    }
+
+    @ViewBuilder private var pagePlace: some View {
+        typeable(bigNumber(page, "\(page)"), "Type the page")
+            .accessibilityIdentifier("page")
+        addedBadge
+        PageRuler(page: $page, range: book.currentPage...book.lastPage, tint: book.color.color)
+        HStack {
+            step(-1, "minus"); Spacer()
+            Text(book.totalPages > 0 ? "of \(book.totalPages)" : "Tap the number to type it").foregroundStyle(.secondary); Spacer()
+            step(1, "plus")
+        }
+    }
+
+    @ViewBuilder private var percentPlace: some View {
+        let percent: Int = Percent.of(page, book.totalPages)
+        let from: Int = Percent.of(book.currentPage, book.totalPages)
+        typeable(bigNumber(percent, "\(percent)%"), "Type the percentage")
+            .accessibilityIdentifier("percent")
+        addedBadge
+        if from < 100 {
+            Slider(value: percentBinding, in: Double(from)...100, step: 1)
+                .tint(book.color.color)
+                .accessibilityLabel("Percent")
+        }
+        HStack {
+            percentStep(-1, "minus"); Spacer()
+            Text("page \(page) of \(book.totalPages)").foregroundStyle(.secondary); Spacer()
+            percentStep(1, "plus")
+        }
+    }
+
+    private var percentBinding: Binding<Double> {
+        Binding(get: { Double(Percent.of(page, book.totalPages)) }, set: { (value: Double) in move(toPercent: Int(value.rounded())) })
+    }
+
+    private func move(toPercent percent: Int) {
+        page = min(book.lastPage, max(book.currentPage, Percent.page(percent, of: book.totalPages)))
+    }
+
+    private func percentStep(_ change: Int, _ symbol: String) -> some View {
+        Button {
+            let before = page
+            move(toPercent: Percent.of(page, book.totalPages) + change)
+            // A short book has less than one page in a percent.
+            if page == before { page = min(book.lastPage, max(book.currentPage, page + change)) }
+        } label: { Image(systemName: symbol).font(.headline).frame(width: 44, height: 44) }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel(change > 0 ? "One percent more" : "One percent less")
     }
 
     private var audioPlace: some View {

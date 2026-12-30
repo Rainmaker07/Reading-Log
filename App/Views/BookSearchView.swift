@@ -9,7 +9,9 @@ struct BookSearchView: View {
     @EnvironmentObject private var settings: SettingsStore
     @Query(sort: \Book.title) private var books: [Book]
     @State private var text = ""
-    @State private var search = BookSearch(listen: { try await Audible.search($0) })
+    @AppStorage(SearchLanguage.key) private var language = SearchLanguage.english
+    @State private var search = BookSearch(find: { try await Catalogue.search($0, in: .current) },
+                                           listen: { SearchLanguage.current.filter(try await Audible.search($0)) })
     @State private var draft: BookDraft?
     @State private var editing: Book?
     @State private var showScanner = false
@@ -39,6 +41,7 @@ struct BookSearchView: View {
             ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
         }
         .task(id: text) { await search.run(text) }
+        .onChange(of: language) { Task { await search.again(text) } }
         .sheet(item: $draft) { draft in BookEditor(draft: draft) { dismiss() }.closesForSession() }
         .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
         .sheet(isPresented: $showScanner) {
@@ -60,6 +63,11 @@ struct BookSearchView: View {
     }
 
     @ViewBuilder private var rows: some View {
+        Section {
+            Picker("Language", selection: $language) {
+                ForEach(SearchLanguage.allCases) { Text($0.title).tag($0) }
+            }
+        }
         if text.isEmpty {
             Section {
                 if DataScannerViewController.isSupported {

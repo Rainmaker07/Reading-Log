@@ -195,3 +195,10 @@ extension Sequence where Element == Book {
         filter { book in book.finishes.contains { $0 >= calendar.startOfDay(for: book.addedAt) } }.count
     }
 }
+
+/// Progress as e-readers give it, turned into pages and back.
+enum Percent {
+    /// The first page at which a book is that far along.
+    static func page(_ percent: Int, of total: Int) -> Int { (min(100, max(0, percent)) * total + 99) / 100 }
+    static func of(_ page: Int, _ total: Int) -> Int { total > 0 ? min(100, page * 100 / total) : 0 }
+}

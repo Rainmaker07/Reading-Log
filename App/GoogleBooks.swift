@@ -18,9 +18,11 @@ enum GoogleBooks {
     }
     private struct Links: Decodable { var thumbnail: String? }
 
-    static func request(_ text: String, key: String, bundleID: String?) -> URLRequest {
+    static func request(_ text: String, key: String, bundleID: String?, language: SearchLanguage = .any) -> URLRequest {
         var parts = URLComponents(string: "https://www.googleapis.com/books/v1/volumes")!
         parts.queryItems = [URLQueryItem(name: "q", value: text), URLQueryItem(name: "maxResults", value: "20")]
+        // An ISBN names one edition, whatever its language.
+        if language != .any, !text.hasPrefix("isbn:") { parts.queryItems?.append(URLQueryItem(name: "langRestrict", value: language.rawValue)) }
         if !key.isEmpty { parts.queryItems?.append(URLQueryItem(name: "key", value: key)) }
         var request = URLRequest(url: parts.url!, timeoutInterval: 15)
         // Lets the key be limited to this app.
@@ -28,9 +30,9 @@ enum GoogleBooks {
         return request
     }
 
-    static func search(_ text: String) async throws -> [FoundBook] {
+    static func search(_ text: String, language: SearchLanguage = .any) async throws -> [FoundBook] {
         let key = Bundle.main.object(forInfoDictionaryKey: "GoogleBooksKey") as? String ?? ""
-        let (data, response) = try await URLSession.shared.data(for: request(text, key: key, bundleID: Bundle.main.bundleIdentifier))
+        let (data, response) = try await URLSession.shared.data(for: request(text, key: key, bundleID: Bundle.main.bundleIdentifier, language: language))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try decode(data)
     }
@@ -53,6 +55,11 @@ enum GoogleBooks {
 /// Google Books and Open Library together. Google's books come first, and each is
 /// filled in from the other where one knows more.
 enum Catalogue {
+    static func search(_ text: String, in language: SearchLanguage) async throws -> [FoundBook] {
+        try await search(text, first: { try await GoogleBooks.search($0, language: language) },
+                         second: { try await OpenLibrary.search($0, language: language) })
+    }
+
     static func search(_ text: String,
                        first: @escaping @Sendable (String) async throws -> [FoundBook] = { try await GoogleBooks.search($0) },
                        second: @escaping @Sendable (String) async throws -> [FoundBook] = { try await OpenLibrary.search($0) }) async throws -> [FoundBook] {

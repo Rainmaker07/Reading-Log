@@ -48,6 +48,12 @@ final class BookSearch {
         phase = failed && listened.isEmpty ? .failed : .done
     }
 
+    /// Asks again for the same words, after the language changed.
+    func again(_ text: String) async {
+        searched = ""
+        await run(text)
+    }
+
     private static func quietly(_ search: (@MainActor (String) async throws -> [FoundBook])?, _ text: String) async -> [FoundBook] {
         guard let search else { return [] }
         return (try? await search(text)) ?? []

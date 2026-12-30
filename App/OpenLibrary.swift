@@ -14,10 +14,45 @@ struct FoundBook: Identifiable, Hashable {
     var audioMinutes = 0
     var genre: Genre?
     var source = "Open Library"
+    /// The language's English name, where the catalogue says.
+    var language: String?
 
     var isAudio: Bool { audioMinutes > 0 }
     var coverURL: URL? { coverID.flatMap { OpenLibrary.coverURL($0, "M") } ?? imageURL }
     var hasCover: Bool { coverURL != nil }
+}
+
+/// The language search results come in. English unless you choose another.
+enum SearchLanguage: String, CaseIterable, Identifiable {
+    case english = "en", german = "de", french = "fr", spanish = "es", italian = "it", dutch = "nl"
+    case portuguese = "pt", swedish = "sv", danish = "da", norwegian = "no", any = ""
+
+    static let key = "searchLanguage"
+    static var current: SearchLanguage { UserDefaults.standard.string(forKey: key).flatMap(SearchLanguage.init) ?? .english }
+
+    var id: String { rawValue }
+    var title: String { self == .any ? "Any language" : String(describing: self).capitalized }
+    /// What Open Library calls it.
+    var libraryCode: String? {
+        switch self {
+        case .english: "eng"
+        case .german: "ger"
+        case .french: "fre"
+        case .spanish: "spa"
+        case .italian: "ita"
+        case .dutch: "dut"
+        case .portuguese: "por"
+        case .swedish: "swe"
+        case .danish: "dan"
+        case .norwegian: "nor"
+        case .any: nil
+        }
+    }
+
+    /// Leaves out books known to be in another language.
+    func filter(_ books: [FoundBook]) -> [FoundBook] {
+        self == .any ? books : books.filter { $0.language.map { $0.lowercased() == String(describing: self) } ?? true }
+    }
 }
 
 /// Book details from Open Library, a free catalogue that needs no account.
@@ -47,10 +82,12 @@ enum OpenLibrary {
         code.count == 13 && (code.hasPrefix("978") || code.hasPrefix("979"))
     }
 
-    static func search(_ text: String) async throws -> [FoundBook] {
+    static func search(_ text: String, language: SearchLanguage = .any) async throws -> [FoundBook] {
+        // An ISBN names one edition, whatever its language.
+        let words = language.libraryCode.flatMap { text.hasPrefix("isbn:") ? nil : "\(text) language:\($0)" } ?? text
         var parts = URLComponents(string: "https://openlibrary.org/search.json")!
         parts.queryItems = [
-            URLQueryItem(name: "q", value: text),
+            URLQueryItem(name: "q", value: words),
             URLQueryItem(name: "limit", value: "20"),
             URLQueryItem(name: "fields", value: "key,title,author_name,number_of_pages_median,first_publish_year,cover_i,subject"),
         ]
