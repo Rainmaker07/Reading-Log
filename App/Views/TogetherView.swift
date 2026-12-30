@@ -52,15 +52,19 @@ struct Portrait: View {
     var body: some View {
         let isToday = profile.day == Stats.dayKey(today, .current)
         let picture = profile.companion.flatMap(Companion.init(rawValue:)) ?? .cat
-        let shared: [Profile.Layer] = isToday ? profile.layers ?? [] : []
-        var layers: [FillLayer] = []
-        for (i, layer) in shared.enumerated() {
-            layers.append(FillLayer(id: "\(i)", color: CoverColor(rawValue: layer.color) ?? .tomato, top: layer.top))
-        }
+        let layers: [FillLayer] = fill(isToday ? profile.layers ?? [] : [])
         CompanionView(companion: picture, layers: layers, detail: .glasses,
                       book: book ? CoverColor(rawValue: profile.color ?? 0) : nil, base: Color(hex: 0xFFF6DD))
             .frame(width: height * 0.9, height: height)
             .clipShape(.rect(cornerRadius: picture.kind == .scene ? 16 : 0))
+    }
+
+    private func fill(_ shared: [Profile.Layer]) -> [FillLayer] {
+        var layers: [FillLayer] = []
+        for (i, layer) in shared.enumerated() {
+            layers.append(FillLayer(id: "\(i)", color: CoverColor(rawValue: layer.color) ?? .tomato, top: layer.top))
+        }
+        return layers
     }
 }
 
