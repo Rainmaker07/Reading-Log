@@ -48,6 +48,8 @@ enum DemoData {
             quote.quotePage = 212
             context.insert(quote)
         }
+        main.genre = .classics
+        moon.genre = .mystery
         try? context.save()
 
         var s = ReadingSettings()
@@ -57,6 +59,7 @@ enum DemoData {
         s.currentBookID = Demo.isAudio ? audio.id : main.id
         s.restDays = [Stats.dayKey(day(3), calendar)]
         if let raw = UserDefaults.standard.string(forKey: "companion"), let c = Companion(rawValue: raw) { s.companion = c }
+        s.challenges = Challenge.presets(today: now)
         SettingsStore.shared.value = s
     }
 }

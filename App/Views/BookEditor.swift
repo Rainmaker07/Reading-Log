@@ -43,7 +43,8 @@ struct BookEditor: View {
         NavigationStack {
             Form {
                 VStack(spacing: 12) {
-                    CoverView(title: draft.title, author: draft.author, color: draft.color, data: draft.coverData, width: 120)
+                    CoverView(title: draft.title, author: draft.author, color: draft.color, data: draft.coverData, width: 120,
+                              isAudio: draft.format == .audio)
                     Button("Change cover") { isPickingCover = true }.font(.subheadline.bold()).buttonStyle(.glass)
                 }
                 .frame(maxWidth: .infinity)
@@ -87,6 +88,10 @@ struct BookEditor: View {
                 ForEach(BookFormat.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            Picker("Genre", selection: $draft.genre) {
+                Text("None").tag(Genre?.none)
+                ForEach(Genre.allCases) { Text($0.title).tag(Genre?.some($0)) }
+            }
             if draft.format == .audio {
                 duration("Length", $draft.hours, $draft.minutes)
                 Picker("Playback speed", selection: $draft.speed) {

@@ -19,12 +19,19 @@ enum BookDetails {
                 do {
                     let found = try await search(book)
                     var cover: Data?
-                    if book.modelContext != nil, book.coverData == nil, let match = found.first(where: { $0.hasCover }) {
+                    var recording: FoundBook?
+                    if book.modelContext != nil, book.isAudio, book.audioLength == 0 {
+                        recording = await match(book)
+                    }
+                    if book.modelContext != nil, book.coverData == nil, let recording {
+                        cover = await OpenLibrary.cover(for: recording)
+                    }
+                    if cover == nil, book.modelContext != nil, book.coverData == nil, let match = found.first(where: { $0.hasCover }) {
                         cover = await OpenLibrary.cover(for: match)
                     }
                     // It may have been deleted in the meantime.
                     if book.modelContext != nil, !book.isDeleted {
-                        apply(found, cover: cover, to: book)
+                        apply((recording.map { [$0] } ?? []) + found, cover: cover, to: book)
                         guard ReadingActions.save(context) else { return }
                     }
                 } catch { skipped.insert(id) }
@@ -47,8 +54,29 @@ enum BookDetails {
         return try await Catalogue.search(words)
     }
 
+    /// The recording of an imported audiobook, only if the title and author agree.
+    private static func match(_ book: Book) async -> FoundBook? {
+        let found = (try? await Audible.search("\(book.title) \(book.author)")) ?? []
+        return found.first { matches($0, title: book.title, author: book.author) }
+    }
+
+    static func matches(_ found: FoundBook, title: String, author: String) -> Bool {
+        func plain(_ text: String) -> String {
+            // Series and subtitles are written differently everywhere.
+            String(text.lowercased().prefix { $0 != ":" && $0 != "(" }).filter { $0.isLetter || $0.isNumber }
+        }
+        let surname = author.split(separator: " ").last.map(String.init) ?? ""
+        return !plain(title).isEmpty && plain(found.title) == plain(title)
+            && (surname.isEmpty || found.author.localizedCaseInsensitiveContains(surname))
+    }
+
     static func apply(_ found: [FoundBook], cover: Data?, to book: Book) {
         book.needsDetails = false
+        if book.genre == nil { book.genre = found.compactMap(\.genre).first }
+        if book.isAudio, book.audioLength == 0, let minutes = found.first(where: { $0.isAudio })?.audioMinutes {
+            book.audioLength = minutes * 60
+            if book.status == .finished { book.audioPosition = book.audioLength }
+        }
         if !book.isAudio, book.totalPages == 0, let pages = found.first(where: { $0.pages > 0 })?.pages {
             book.totalPages = pages
             if book.status == .finished { book.currentPage = pages }

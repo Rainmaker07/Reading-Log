@@ -34,11 +34,12 @@ enum Store {
 
     /// The book quick-add buttons apply to.
     @MainActor
-    static func currentBook(in context: ModelContext, settings: ReadingSettings) -> Book? {
+    static func currentBook(in context: ModelContext, settings: ReadingSettings, format: BookFormat? = nil) -> Book? {
         let reading = BookStatus.reading.rawValue
-        let books = (try? context.fetch(FetchDescriptor<Book>(
+        let all = (try? context.fetch(FetchDescriptor<Book>(
             predicate: #Predicate<Book> { $0.statusRaw == reading },
             sortBy: [SortDescriptor(\.addedAt, order: .reverse)]))) ?? []
+        let books = all.filter { format == nil || $0.format == format }
         return books.first { $0.id == settings.currentBookID } ?? books.first
     }
 }

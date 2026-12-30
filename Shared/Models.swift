@@ -42,6 +42,7 @@ final class Book {
     /// Stars, from half a star to 5. Zero means not rated.
     var rating: Double = 0
     var review: String = ""
+    var genreRaw: String = ""
     // Audiobooks keep their place as time into the recording, in seconds.
     var formatRaw: String = BookFormat.print.rawValue
     var audioLength: Int = 0
@@ -72,6 +73,10 @@ final class Book {
         set { formatRaw = newValue.rawValue }
     }
     var isAudio: Bool { format == .audio }
+    var genre: Genre? {
+        get { Genre(rawValue: genreRaw) }
+        set { genreRaw = newValue?.rawValue ?? "" }
+    }
     var progress: Double {
         let (done, total) = isAudio ? (audioPosition, audioLength) : (currentPage, totalPages)
         return total > 0 ? min(1, Double(done) / Double(total)) : 0

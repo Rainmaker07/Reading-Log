@@ -12,19 +12,31 @@ number="$GITHUB_RUN_NUMBER"
 run() {
   "$@" > build/release.txt 2>&1 || { grep -E "error:|error " build/release.txt | sort -u | head -20 | sed 's/^/::error::/'; tail -40 build/release.txt; exit 1; }
 }
-run xcodebuild archive -project ReadingLog.xcodeproj -scheme ReadingLog -destination "generic/platform=iOS" \
-  -archivePath build/ReadingLog.xcarchive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$number" GOOGLE_BOOKS_KEY="${GOOGLE_BOOKS_KEY:-}" "${auth[@]}"
+archive=(xcodebuild archive -project ReadingLog.xcodeproj -scheme ReadingLog -destination "generic/platform=iOS"
+  -archivePath build/ReadingLog.xcarchive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$number"
+  GOOGLE_BOOKS_KEY="${GOOGLE_BOOKS_KEY:-}" "${auth[@]}")
 cat > build/export.plist <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>method</key><string>app-store-connect</string>
 <key>destination</key><string>upload</string>
+<key>iCloudContainerEnvironment</key><string>Production</string>
 <key>testFlightInternalTestingOnly</key><true/>
 <key>manageAppVersionAndBuildNumber</key><false/>
 <key>teamID</key><string>$APPLE_TEAM_ID</string>
 </dict></plist>
 P
-run xcodebuild -exportArchive -archivePath build/ReadingLog.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${auth[@]}"
-echo "::notice::Build $number uploaded to TestFlight"
+export_=(xcodebuild -exportArchive -archivePath build/ReadingLog.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${auth[@]}")
+# Reading together needs iCloud set up for the app. Until it is, the app is sent
+# without it rather than not at all.
+if "${archive[@]}" TOGETHER=YES APP_ENTITLEMENTS=ci/Together.entitlements > build/release.txt 2>&1 && "${export_[@]}" > build/release.txt 2>&1; then
+  echo "::notice::Build $number uploaded to TestFlight, with reading together"
+else
+  grep -E "error:|error " build/release.txt | sort -u | head -8 | sed 's/^/::warning::With iCloud: /'
+  rm -rf build/ReadingLog.xcarchive build/export
+  run "${archive[@]}"
+  run "${export_[@]}"
+  echo "::warning::Build $number uploaded to TestFlight WITHOUT reading together. Set up iCloud for the app, then run again."
+fi
 [ -n "${GOOGLE_BOOKS_KEY:-}" ] || echo "::warning::No GOOGLE_BOOKS_KEY secret, so this build cannot search Google Books."

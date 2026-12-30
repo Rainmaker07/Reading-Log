@@ -88,6 +88,14 @@ final class SessionManager: ObservableObject {
 
 @MainActor
 enum QuickLog {
+    /// Does nothing if a timer is already running, or there is no such book.
+    static func startSession(audio: Bool) {
+        let settings = SettingsStore.shared
+        guard let book = Store.currentBook(in: Store.container.mainContext, settings: settings.value,
+                                           format: audio ? .audio : .print) else { return }
+        SessionManager.shared.start(book)
+    }
+
     @discardableResult
     static func add(_ amount: Int) -> ReadingEntry? {
         // Shortcuts can pass any number.

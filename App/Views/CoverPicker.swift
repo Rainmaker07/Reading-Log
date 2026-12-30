@@ -15,9 +15,10 @@ struct CoverPicker: View {
     @State private var photo: PhotosPickerItem?
     @State private var showCamera = false
     @State private var cameraDenied = false
-    @State private var covers: [Int] = []
+    @State private var covers: [URL] = []
+    @State private var artwork: [URL] = []
     @State private var phase = BookSearch.Phase.loading
-    @State private var loading: Int?
+    @State private var loading: URL?
     @State private var problem = false
 
     var body: some View {
@@ -36,11 +37,14 @@ struct CoverPicker: View {
                 } footer: {
                     Text("To use a cover from StoryGraph or another site, hold your finger on it there, choose Copy, then paste it here.")
                 }
-                Section("Other editions") {
-                    if !covers.isEmpty { grid }
+                if !artwork.isEmpty {
+                    Section("Audiobook artwork") { grid(artwork, height: 92, name: "Audiobook cover") }
+                }
+                Section("Book editions") {
+                    if !covers.isEmpty { grid(covers, height: 138, name: "Cover") }
                     switch phase {
                     case .loading: HStack { Spacer(); ProgressView(); Spacer() }
-                    case .failed: Text("Couldn't reach Open Library. Check your connection.").foregroundStyle(.secondary)
+                    case .failed: Text("Couldn't search for covers. Check your connection.").foregroundStyle(.secondary)
                     default: if covers.isEmpty { Text("No other covers found").foregroundStyle(.secondary) }
                     }
                 }
@@ -49,12 +53,7 @@ struct CoverPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
-        .task {
-            do {
-                covers = Demo.isOn ? [] : try await OpenLibrary.covers(title: title, author: author)
-                phase = .done
-            } catch { phase = .failed }
-        }
+        .task { await find() }
         .onChange(of: photo) {
             guard let photo else { return }
             Task { use(try? await photo.loadTransferable(type: Data.self)) }
@@ -71,17 +70,34 @@ struct CoverPicker: View {
         } message: { Text("Allow the camera in Settings to take a photo of a cover.") }
     }
 
-    private var grid: some View {
+    /// Each catalogue adds what it has, and one that fails leaves the others.
+    private func find() async {
+        guard !Demo.isOn else { phase = .done; return }
+        let words = "\(title) \(author)"
+        async let heard = (try? await Audible.search(words)) ?? []
+        async let sold = (try? await GoogleBooks.search(words)) ?? []
+        var editions: [Int]?
+        editions = try? await OpenLibrary.covers(title: title, author: author)
+        let (audio, google) = await (heard, sold)
+        var seen: Set<URL> = []
+        artwork = audio.compactMap(\.imageURL).filter { seen.insert($0).inserted }.prefix(9).map { $0 }
+        let printed = Array(google.compactMap(\.imageURL).prefix(9))
+        let older: [URL] = (editions ?? []).compactMap { OpenLibrary.coverURL($0, "M") }
+        covers = (printed + older).filter { seen.insert($0).inserted }
+        phase = editions == nil && covers.isEmpty && artwork.isEmpty ? .failed : .done
+    }
+
+    private func grid(_ urls: [URL], height: CGFloat, name: String) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-            ForEach(covers, id: \.self) { id in
-                Button { Task { await use(edition: id) } } label: {
-                    AsyncImage(url: OpenLibrary.coverURL(id, "M")) { $0.resizable().scaledToFill() } placeholder: { Color(.systemGray5) }
-                        .frame(width: 92, height: 138)
-                        .clipShape(.rect(cornerRadius: 5))
-                        .overlay { if loading == id { ProgressView().controlSize(.large) } }
+            ForEach(urls, id: \.self) { url in
+                Button { Task { await use(url) } } label: {
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color(.systemGray5) }
+                        .frame(width: 92, height: height)
+                        .clipShape(.rect(cornerRadius: 11))
+                        .overlay { if loading == url { ProgressView().controlSize(.large) } }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Cover \((covers.firstIndex(of: id) ?? 0) + 1)")
+                .accessibilityLabel("\(name) \((urls.firstIndex(of: url) ?? 0) + 1)")
             }
         }
         .padding(.vertical, 6)
@@ -100,9 +116,11 @@ struct CoverPicker: View {
         use(data)
     }
 
-    private func use(edition id: Int) async {
-        loading = id
-        let data = await OpenLibrary.cover(id: id)
+    private func use(_ url: URL) async {
+        loading = url
+        // Open Library keeps a larger one than the thumbnail.
+        let large = URL(string: url.absoluteString.replacingOccurrences(of: "-M.jpg", with: "-L.jpg")) ?? url
+        let data = await OpenLibrary.picture(at: large)
         loading = nil
         use(data)
     }

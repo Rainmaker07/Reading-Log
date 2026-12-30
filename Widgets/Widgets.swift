@@ -208,6 +208,47 @@ struct ShelfWidget: Widget {
     }
 }
 
+/// A Lock Screen button that starts the timer.
+struct StartWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "Start", provider: LogProvider()) { entry in
+            Button(intent: StartSessionIntent(audio: entry.bookIsAudio)) {
+                VStack(spacing: 2) {
+                    Image(systemName: entry.bookIsAudio ? "headphones" : "play.fill").font(.title3)
+                    Text(entry.bookIsAudio ? "Listen" : "Read").font(.caption2.bold())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(.plain)
+            .background(AccessoryWidgetBackground(), in: .circle)
+            .containerBackground(.clear, for: .widget)
+        }
+        .configurationDisplayName("Start timer")
+        .description("One tap starts the timer for your book.")
+        .supportedFamilies([.accessoryCircular])
+    }
+}
+
+struct StartReadingControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "StartReading") {
+            ControlWidgetButton(action: StartSessionIntent(audio: false)) { Label("Start reading", systemImage: "timer") }
+        }
+        .displayName("Start reading")
+        .description("Starts the timer for the book you are reading.")
+    }
+}
+
+struct StartListeningControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "StartListening") {
+            ControlWidgetButton(action: StartSessionIntent(audio: true)) { Label("Start listening", systemImage: "headphones") }
+        }
+        .displayName("Start listening")
+        .description("Starts the timer for your audiobook.")
+    }
+}
+
 struct SessionActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ReadingAttributes.self) { context in
@@ -281,6 +322,9 @@ struct ReadingLogWidgets: WidgetBundle {
         QuickLogWidget()
         WeekWidget()
         ShelfWidget()
+        StartWidget()
         SessionActivity()
+        StartReadingControl()
+        StartListeningControl()
     }
 }

@@ -11,7 +11,7 @@ struct BookSearchView: View {
     @EnvironmentObject private var settings: SettingsStore
     @Query(sort: \Book.title) private var books: [Book]
     @State private var text = ""
-    @State private var search = BookSearch()
+    @State private var search = BookSearch(listen: { try await Audible.search($0) })
     @State private var draft: BookDraft?
     @State private var editing: Book?
     @State private var showScanner = false
@@ -68,25 +68,25 @@ struct BookSearchView: View {
                     Button("Scan a barcode", systemImage: "barcode.viewfinder") { Task { await scan() } }
                 }
                 Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft() }
-            } footer: { Text("Book details come from Open Library and Google Books.") }
+            } footer: { Text("Book details come from Open Library, Google Books and Audible.") }
         }
         if !mine.isEmpty {
             Section("Your library") {
                 ForEach(mine) { book in
-                    Button { editing = book } label: { line(book.title, book.author, nil) { CoverView(book: book, width: 40) } }
+                    Button { editing = book } label: { line(book.title, book.author) { CoverView(book: book, width: 40) } }
                 }
             }
         }
+        if !search.audiobooks.isEmpty {
+            Section("Audiobooks") {
+                ForEach(search.audiobooks.prefix(4)) { found in row(found) }
+            }
+        }
         if !search.results.isEmpty {
-            Section("Add a book") {
-                ForEach(search.results) { found in
-                    Button { draft = BookDraft(found) } label: {
-                        line(found.title, found.author, found.year) {
-                            AsyncImage(url: found.coverURL) { $0.resizable().scaledToFill() } placeholder: { Color(.systemGray5) }
-                                .frame(width: 40, height: 60).clipShape(.rect(cornerRadius: 3))
-                        }
-                    }
-                }
+            Section {
+                ForEach(search.results) { found in row(found) }
+            } header: { Text("Books") } footer: {
+                if !search.audiobooks.isEmpty { Text("Audiobooks come with their length filled in. Check it matches your copy.") }
             }
         }
         switch search.phase {
@@ -95,19 +95,47 @@ struct BookSearchView: View {
             Label("Couldn't search right now. Check your connection, or type the book in.", systemImage: "wifi.exclamationmark")
                 .foregroundStyle(quiet)
             Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft(title: text) }
-        case .done where search.results.isEmpty:
+        case .done where search.results.isEmpty && search.audiobooks.isEmpty:
             Text("No books found for “\(text)”").foregroundStyle(quiet)
             Button("Type it in", systemImage: "square.and.pencil") { draft = BookDraft(title: text) }
         default: EmptyView()
         }
     }
 
-    private func line(_ title: String, _ author: String, _ year: Int?, @ViewBuilder cover: () -> some View) -> some View {
+    private func row(_ found: FoundBook) -> some View {
+        Button { draft = BookDraft(found) } label: {
+            HStack(spacing: 14) {
+                AsyncImage(url: found.coverURL) { $0.resizable().scaledToFill() } placeholder: {
+                    Color(.systemGray5).overlay { Image(systemName: found.isAudio ? "headphones" : "book.closed").foregroundStyle(.secondary) }
+                }
+                .frame(width: found.isAudio ? 68 : 52, height: found.isAudio ? 68 : 78)
+                .clipShape(.rect(cornerRadius: 10))
+                .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
+                .frame(width: 68)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(found.title).font(.headline).lineLimit(2)
+                    Text(found.author).font(.subheadline).foregroundStyle(quiet).lineLimit(1)
+                    Label(details(found), systemImage: found.isAudio ? "headphones" : "book")
+                        .font(.caption.weight(.medium)).foregroundStyle(quiet).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(quiet).accessibilityHidden(true)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func details(_ found: FoundBook) -> String {
+        let length = found.isAudio ? (found.audioMinutes * 60).hoursMinutes : found.pages > 0 ? found.pages.of("page") : nil
+        return [length, found.source].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func line(_ title: String, _ author: String, @ViewBuilder cover: () -> some View) -> some View {
         HStack(spacing: 12) {
             cover()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(2)
-                Text(year.map { "\(author), \($0.formatted(.number.grouping(.never)))" } ?? author)
+                Text(author)
                     .font(.subheadline).foregroundStyle(quiet).lineLimit(1)
             }
         }

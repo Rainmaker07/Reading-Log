@@ -10,7 +10,12 @@ struct FoundBook: Identifiable, Hashable {
     var coverID: Int?
     /// A cover kept somewhere else than Open Library.
     var imageURL: URL?
+    /// The length of an audiobook, or zero for a printed book.
+    var audioMinutes = 0
+    var genre: Genre?
+    var source = "Open Library"
 
+    var isAudio: Bool { audioMinutes > 0 }
     var coverURL: URL? { coverID.flatMap { OpenLibrary.coverURL($0, "M") } ?? imageURL }
     var hasCover: Bool { coverURL != nil }
 }
@@ -25,6 +30,7 @@ enum OpenLibrary {
         var number_of_pages_median: Int?
         var first_publish_year: Int?
         var cover_i: Int?
+        var subject: [String]?
     }
 
     /// The bare ISBN if the text is one, with or without dashes.
@@ -46,7 +52,7 @@ enum OpenLibrary {
         parts.queryItems = [
             URLQueryItem(name: "q", value: text),
             URLQueryItem(name: "limit", value: "20"),
-            URLQueryItem(name: "fields", value: "key,title,author_name,number_of_pages_median,first_publish_year,cover_i"),
+            URLQueryItem(name: "fields", value: "key,title,author_name,number_of_pages_median,first_publish_year,cover_i,subject"),
         ]
         let (data, response) = try await URLSession.shared.data(for: URLRequest(url: parts.url!, timeoutInterval: 15))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
@@ -56,7 +62,8 @@ enum OpenLibrary {
     static func decode(_ data: Data) throws -> [FoundBook] {
         try JSONDecoder().decode(Reply.self, from: data).docs.map {
             FoundBook(id: $0.key, title: $0.title ?? "Untitled", author: $0.author_name?.first ?? "",
-                      pages: $0.number_of_pages_median ?? 0, year: $0.first_publish_year, coverID: $0.cover_i)
+                      pages: $0.number_of_pages_median ?? 0, year: $0.first_publish_year, coverID: $0.cover_i,
+                      genre: Genre.guess($0.subject ?? []))
         }
     }
 
@@ -95,7 +102,7 @@ enum OpenLibrary {
         return await picture(at: url)
     }
 
-    private static func picture(at url: URL) async -> Data? {
+    static func picture(at url: URL) async -> Data? {
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200, UIImage(data: data) != nil else { return nil }
         return data

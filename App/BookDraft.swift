@@ -20,6 +20,7 @@ struct BookDraft: Identifiable, Equatable {
     var placeMinutes: Int?
     var speed = 1.0
     var coverData: Data?
+    var genre: Genre?
     var status = BookStatus.reading
     var knowsFinish = true
     var finishedAt = Date()
@@ -38,6 +39,12 @@ struct BookDraft: Identifiable, Equatable {
         title = found.title
         author = found.author
         totalPages = found.pages > 0 ? found.pages : nil
+        genre = found.genre
+        if found.isAudio {
+            format = .audio
+            hours = found.audioMinutes / 60
+            minutes = found.audioMinutes % 60
+        }
         self.found = found
         color = CoverColor.allCases.randomElement() ?? .tomato
     }
@@ -49,6 +56,7 @@ struct BookDraft: Identifiable, Equatable {
         currentPage = book.currentPage
         color = book.color
         coverData = book.coverData
+        genre = book.genre
         status = book.status
         knowsFinish = status != .finished || book.finishedAt != nil
         finishedAt = book.finishedAt ?? Date()
@@ -109,6 +117,7 @@ extension BookDraft {
         target.totalPages = pageCount
         target.color = color
         target.coverData = coverData
+        target.genre = genre
         target.format = format
         target.audioLength = format == .audio ? audioLength : 0
         target.speed = speed

@@ -40,6 +40,7 @@ struct ReadingSettings: Codable, Equatable {
     var quickMinutes = [5, 10, 15]
     /// Minutes after midnight, or nil for no reminder.
     var reminder: Int?
+    var challenges: [Challenge] = []
 
     /// Audiobooks are always added to by the minute.
     func quickAmounts(audio: Bool) -> [Int] {
@@ -88,6 +89,7 @@ struct ReadingSettings: Codable, Equatable {
         quickPages = value(.quickPages, quickPages)
         quickMinutes = value(.quickMinutes, quickMinutes)
         reminder = (try? c.decodeIfPresent(Int.self, forKey: .reminder)) ?? nil
+        challenges = value(.challenges, [])
     }
 
     func companion(on day: Date, calendar: Calendar = .current) -> Companion {

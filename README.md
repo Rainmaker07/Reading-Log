@@ -22,3 +22,15 @@ Every push runs the tests on a GitHub Mac runner. If they pass, the build is sig
 `GOOGLE_BOOKS_KEY` is optional: a Google Books API key, used when Open Library doesn't have a book.
 
 The bundle ID is `com.rainmaker07.readinglog`. The app must exist in App Store Connect before the first upload.
+
+## Reading together
+
+Uses Apple's iCloud (CloudKit), and needs setting up once:
+
+1. In the Apple developer site, under Identifiers, open `com.rainmaker07.readinglog`, tick **iCloud** with **CloudKit support**, and give it the container `iCloud.com.rainmaker07.readinglog`.
+2. In the [CloudKit Console](https://icloud.developer.apple.com/dashboard), open that container. Under **Schema > Record Types**, add `Profile` with the fields `room` (String) and `sealed` (Bytes).
+3. Under **Schema > Indexes**, add a **Queryable** index on `room` for `Profile`.
+4. Choose **Deploy Schema Changes** to send it to Production.
+
+Without step 1 the app is uploaded to TestFlight without reading together, and the run says so.
+Each person's details are locked with the group's invite code before they leave the phone.

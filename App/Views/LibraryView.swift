@@ -59,7 +59,8 @@ struct LibraryView: View {
                     ForEach(shelf) { book in
                         Button { editing = book } label: {
                             VStack(alignment: .leading, spacing: 8) {
-                                CoverView(book: book, width: 112)
+                                // Square and tall covers stand on the same line.
+                                CoverView(book: book, width: 112).frame(height: 168, alignment: .bottom)
                                 Text(book.status == .reading ? "\(Int(book.progress * 100))%" : book.title)
                                     .font(.subheadline.weight(.semibold)).lineLimit(1).frame(width: 112, alignment: .leading)
                                 if book.rating > 0 { Stars(rating: book.rating, size: 13) }

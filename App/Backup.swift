@@ -24,6 +24,7 @@ struct Backup: Codable, Equatable {
         var audioLength: Int
         var audioPosition: Int
         var speed: Double
+        var genre: String?
     }
 
     struct EntryCopy: Codable, Equatable {
@@ -71,7 +72,8 @@ struct Backup: Codable, Equatable {
             BookCopy(id: b.id, title: b.title, author: b.author, totalPages: b.totalPages, currentPage: b.currentPage, color: b.colorRaw,
                      cover: b.coverData, isbn: b.isbn, status: b.statusRaw, addedAt: b.addedAt, finishedAt: b.finishedAt,
                      pastFinishes: b.pastFinishes, rereadFrom: b.rereadFrom, targetDate: b.targetDate, rating: b.rating, review: b.review,
-                     format: b.formatRaw, audioLength: b.audioLength, audioPosition: b.audioPosition, speed: b.speed)
+                     format: b.formatRaw, audioLength: b.audioLength, audioPosition: b.audioPosition, speed: b.speed,
+                     genre: b.genreRaw)
         }
         entries = try context.fetch(ReadingEntry.withBooks).sorted { $0.date < $1.date }.map { e in
             EntryCopy(id: e.id, bookID: e.book?.id, date: e.date, day: e.dayKey, addedAt: e.addedAt, pages: e.pages, seconds: e.seconds,
@@ -112,6 +114,7 @@ struct Backup: Codable, Equatable {
             book.audioLength = b.audioLength
             book.audioPosition = b.audioPosition
             book.speed = b.speed
+            book.genreRaw = b.genre ?? ""
             context.insert(book)
             known[b.id] = book
         }

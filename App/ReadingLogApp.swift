@@ -5,9 +5,15 @@ import SwiftData
 struct ReadingLogApp: App {
     init() {
         ReadingActions.didFail = SaveProblem.tell
-        ReadingActions.didSave = Reminders.update
+        ReadingActions.didSave = {
+            Reminders.update()
+            TogetherStore.shared.publishSoon()
+        }
         ReadingActions.fillInDays(in: Store.container.mainContext)
-        if Demo.isOn { DemoData.fill() }
+        if Demo.isOn {
+            DemoData.fill()
+            TogetherStore.shared.fillDemo()
+        }
     }
 
     var body: some Scene {
@@ -46,8 +52,12 @@ private struct StatsProvider<Content: View>: View {
                 today = Date()
                 Reminders.update()
                 BookDetails.fill(in: Store.container.mainContext)
+                TogetherStore.shared.publishSoon()
             }
-            .onChange(of: settings.value) { Reminders.update() }
+            .onChange(of: settings.value) {
+                Reminders.update()
+                TogetherStore.shared.publishSoon()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in today = Date() }
     }
 }
@@ -67,7 +77,7 @@ enum SaveProblem {
     }
 }
 
-enum AppTab: Hashable { case today, goals, journey, library, search }
+enum AppTab: Hashable { case today, goals, journey, library, together, search }
 
 struct RootView: View {
     @EnvironmentObject private var session: SessionManager
@@ -84,6 +94,7 @@ struct RootView: View {
             Tab("Goals", systemImage: "target", value: AppTab.goals) { GoalsView() }
             Tab("Journey", systemImage: "calendar", value: AppTab.journey) { JourneyView() }
             Tab("Library", systemImage: "books.vertical", value: AppTab.library) { LibraryView() }
+            Tab("Together", systemImage: "person.2", value: AppTab.together) { TogetherView() }
             Tab(value: AppTab.search, role: .search) {
                 NavigationStack { BookSearchView() }
             }
@@ -96,6 +107,12 @@ struct RootView: View {
             if scenePhase == .active, session.state?.isForgotten(at: Date()) == true, !Sheets.shared.isOpen { showSession = true }
         }
         .onOpenURL { url in
+            if url.host() == "join" {
+                TogetherStore.shared.pendingCode = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first { $0.name == "code" }?.value
+                tab = .together
+                return
+            }
             guard session.state != nil else { return }
             let finish = url.host() == "finish"
             if showSession { finishRequested = finish; return }

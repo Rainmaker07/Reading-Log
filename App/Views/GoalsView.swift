@@ -7,6 +7,7 @@ struct GoalsView: View {
     @Environment(\.today) private var now
     @Query(sort: \Book.addedAt) private var books: [Book]
     @State private var showEdit = false
+    @State private var showChallenges = false
     @State private var editing: Book?
 
     private let calendar = Calendar.current
@@ -22,6 +23,7 @@ struct GoalsView: View {
                         Button { editing = book } label: { targetCard(book) }.buttonStyle(.plain)
                     }
                     dailyCard
+                    challengesCard
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
@@ -33,6 +35,7 @@ struct GoalsView: View {
                 showEdit = true
             } }
             .sheet(isPresented: $showEdit) { GoalEditor().closesForSession() }
+            .sheet(isPresented: $showChallenges) { ChallengesView().closesForSession() }
             .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
         }
     }
@@ -55,6 +58,32 @@ struct GoalsView: View {
         .foregroundStyle(Color.ink)
         .background(Color.sun)
         .clipShape(.rect(cornerRadius: 30))
+    }
+
+    private var challengesCard: some View {
+        let infos = books.map { BookInfo($0) }
+        let open = settings.value.challenges.map { ($0, $0.progress(stats, books: infos)) }.filter { $0.0.isOpen($0.1, today: now) }
+        return Button { showChallenges = true } label: {
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Challenges").font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary)
+                    }
+                    if open.isEmpty {
+                        HStack(spacing: 14) {
+                            IconArt(layers: Icons.mug, fraction: 0.6, tint: CoverColor.blue.color).frame(width: 64, height: 64)
+                                .environment(\.colorScheme, .light)
+                            Text("Short goals with a badge at the end. Start one.").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(open.prefix(2), id: \.0.id) { ChallengeRow(challenge: $0.0, progress: $0.1) }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("challenges")
     }
 
     private func targetCard(_ book: Book) -> some View {

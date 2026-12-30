@@ -11,6 +11,8 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     # Set from a repository secret for TestFlight builds. Never commit a key.
     GOOGLE_BOOKS_KEY: ""
+    # Set to YES for release builds signed with iCloud. See ci/testflight.sh.
+    TOGETHER: "NO"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -27,6 +29,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        APP_ENTITLEMENTS: App/ReadingLog.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(APP_ENTITLEMENTS)
     entitlements:
       path: App/ReadingLog.entitlements
       properties:
@@ -38,6 +42,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GoogleBooksKey: $(GOOGLE_BOOKS_KEY)
+        TogetherEnabled: $(TOGETHER)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: The camera scans the barcode on a book to find it for you, and takes photos of covers.

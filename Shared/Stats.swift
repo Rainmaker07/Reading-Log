@@ -113,34 +113,65 @@ struct Stats {
             || settings.restDays.contains(Self.dayKey(day, calendar))
     }
 
-    /// Days read in a row. Planned rest days neither count nor break it, and
-    /// today only counts once you have read.
-    func streak(today: Date) -> Int {
+    /// A day beaten this many times earns a streak saver, and this many can be held.
+    static let daysToSaver = 3
+    static let maxSavers = 2
+
+    struct Streak: Equatable {
+        var current = 0
+        var longest = 0
+        /// Missed days that a saver covered.
+        var saved: Set<Date> = []
+        var savers = 0
+        /// Days beaten towards the next saver.
+        var progress = 0
+    }
+
+    /// Days read in a row. Planned rest days neither count nor break it, today
+    /// only counts once you have read, and a saver covers a missed day.
+    func streakRun(today: Date) -> Streak {
         let read = readDays
-        guard let start = read.min() else { return 0 }
-        var day = calendar.startOfDay(for: today)
-        var count = 0
-        if !read.contains(day) { day = previous(day) }
-        while day >= start {
-            if read.contains(day) { count += 1 }
-            else if !isRestDay(day) { break }
-            day = previous(day)
+        var run = Streak()
+        guard var day = read.min() else { return run }
+        let end = calendar.startOfDay(for: today)
+        while day <= end {
+            if read.contains(day) {
+                run.current += 1
+                run.longest = max(run.longest, run.current)
+                let amount = goal(on: day).amount
+                if total(on: day) > amount {
+                    run.progress += 1
+                    if run.progress == Self.daysToSaver {
+                        run.progress = 0
+                        run.savers = min(Self.maxSavers, run.savers + 1)
+                    }
+                }
+            } else if day < end, !isRestDay(day), run.current > 0 {
+                // Savers are only spent if they can cover the whole gap.
+                if missedDays(from: day, until: end, read: read) <= run.savers {
+                    run.savers -= 1
+                    run.saved.insert(day)
+                } else {
+                    run.current = 0
+                }
+            }
+            day = Self.nextDay(after: day, calendar)
+        }
+        return run
+    }
+
+    private func missedDays(from start: Date, until end: Date, read: Set<Date>) -> Int {
+        var day = start, count = 0
+        while day < end, !read.contains(day), count <= Self.maxSavers {
+            if !isRestDay(day) { count += 1 }
+            day = Self.nextDay(after: day, calendar)
         }
         return count
     }
 
-    func longestStreak(today: Date) -> Int {
-        let read = readDays
-        guard var day = read.min() else { return 0 }
-        let end = calendar.startOfDay(for: today)
-        var best = 0, run = 0
-        while day <= end {
-            if read.contains(day) { run += 1; best = max(best, run) }
-            else if !isRestDay(day) { run = 0 }
-            day = Self.nextDay(after: day, calendar)
-        }
-        return best
-    }
+    func streak(today: Date) -> Int { streakRun(today: today).current }
+
+    func longestStreak(today: Date) -> Int { streakRun(today: today).longest }
 
     /// The total for each month of the year `date` is in, all counted the way the goal counts now.
     func monthTotals(inYearOf date: Date) -> [Int] {
@@ -204,9 +235,5 @@ struct Stats {
             defer { given = upTo }
             return upTo - given
         }
-    }
-
-    private func previous(_ day: Date) -> Date {
-        calendar.date(byAdding: .day, value: -1, to: day).map(calendar.startOfDay) ?? .distantPast
     }
 }

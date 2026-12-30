@@ -35,3 +35,22 @@ struct ToggleSessionIntent: LiveActivityIntent {
         return .result()
     }
 }
+
+/// The Control Center, Lock Screen and Action button way to start the timer.
+struct StartSessionIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Start Reading Timer"
+    static let description = IntentDescription("Starts the timer for the book you are reading or listening to.")
+
+    @Parameter(title: "Audiobook", default: false) var audio: Bool
+
+    init() {}
+    init(audio: Bool) { self.audio = audio }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET
+        QuickLog.startSession(audio: audio)
+        #endif
+        return .result()
+    }
+}

@@ -12,6 +12,7 @@ struct TodayView: View {
     @Query(sort: \Book.addedAt, order: .reverse) private var books: [Book]
 
     @State private var showGallery = false
+    @State private var showStreak = false
     @State private var logging: Book?
     @State private var showAdd = false
     @State private var finished: Book?
@@ -62,6 +63,7 @@ struct TodayView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: total)
         .sensoryFeedback(.success, trigger: total >= settings.value.dailyGoal) { _, now in now }
         .sheet(isPresented: $showGallery) { CompanionGallery().closesForSession() }
+        .sheet(isPresented: $showStreak) { StreakView().closesForSession() }
         .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
         .sheet(item: $logging, onDismiss: { finished = justFinished; justFinished = nil }) { book in
             LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
@@ -83,12 +85,16 @@ struct TodayView: View {
             Spacer()
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
-                    Label("\(streak)", systemImage: "flame.fill")
-                        .font(.headline)
-                        .labelStyle(.titleAndIcon)
-                        .padding(.horizontal, 14).frame(height: 44)
-                        .glassEffect(.regular, in: .capsule)
-                        .accessibilityLabel("\(streak) day streak")
+                    Button { showStreak = true } label: {
+                        Label("\(streak)", systemImage: "flame.fill")
+                            .font(.headline)
+                            .labelStyle(.titleAndIcon)
+                            .padding(.horizontal, 14).frame(height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .accessibilityLabel("\(streak) day streak")
+                    .accessibilityIdentifier("streak")
                     Button { showGallery = true } label: {
                         Image(systemName: "paintpalette.fill").font(.headline).frame(width: 44, height: 44)
                     }

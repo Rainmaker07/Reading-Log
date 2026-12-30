@@ -14,40 +14,35 @@ struct CoverView: View {
         self.width = width
     }
 
-    init(title: String, author: String, color: CoverColor, data: Data?, width: CGFloat) {
+    init(title: String, author: String, color: CoverColor, data: Data?, width: CGFloat, isAudio: Bool = false) {
         self.title = title; self.author = author; self.color = color; self.data = data; self.width = width
+        self.isAudio = isAudio
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            if let data, let image = CoverImages.image(data, width: width) {
-                Image(uiImage: image).resizable().scaledToFill().frame(width: width, height: width * 1.5)
+        let image = data.flatMap { CoverImages.image($0, width: width) }
+        // Audiobook artwork is square, and is shown whole.
+        let isSquare = image.map { $0.size.height < $0.size.width * 1.2 } ?? isAudio
+        let height = isSquare ? width : width * 1.5
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
             } else {
-                color.color
-                VStack(alignment: .leading) {
-                    Text(title).font(.system(size: width * 0.13, weight: .bold)).lineLimit(4).minimumScaleFactor(0.6)
-                    Spacer(minLength: 0)
-                    Text(author).font(.system(size: width * 0.095)).lineLimit(2)
+                ZStack(alignment: .topLeading) {
+                    color.color
+                    VStack(alignment: .leading) {
+                        Text(title).font(.system(size: width * 0.13, weight: .bold)).lineLimit(isSquare ? 3 : 4).minimumScaleFactor(0.6)
+                        Spacer(minLength: 0)
+                        Text(author).font(.system(size: width * 0.095)).lineLimit(isSquare ? 1 : 2)
+                    }
+                    .foregroundStyle(color.text)
+                    .padding(width * 0.11)
                 }
-                .foregroundStyle(color.text)
-                .padding(width * 0.1)
-                .padding(.leading, width * 0.04)
-            }
-            LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: width * 0.09)
-        }
-        .frame(width: width, height: width * 1.5)
-        .clipShape(.rect(cornerRadius: max(3, width * 0.045)))
-        .overlay(alignment: .bottomTrailing) {
-            if isAudio {
-                Image(systemName: "headphones")
-                    .font(.system(size: max(9, width * 0.14), weight: .bold)).foregroundStyle(.white)
-                    .padding(width * 0.05)
-                    .background(.black.opacity(0.6), in: .circle)
-                    .padding(width * 0.04)
             }
         }
-        .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
+        .frame(width: width, height: height)
+        .clipShape(.rect(cornerRadius: max(4, width * 0.12), style: .continuous))
+        .shadow(color: .black.opacity(0.14), radius: max(3, width * 0.05), y: max(2, width * 0.035))
         .accessibilityHidden(true)
     }
 }

@@ -46,10 +46,11 @@ struct Recap {
         fullDays = days.filter { stats.fraction(on: $0) >= 1 }.count
 
         var run = 0, best = 0
+        let saved = stats.streakRun(today: today).saved
         var day = time.start
         let read = Set(days)
         while day < end {
-            if read.contains(day) { run += 1; best = max(best, run) } else if !stats.isRestDay(day) { run = 0 }
+            if read.contains(day) { run += 1; best = max(best, run) } else if !stats.isRestDay(day), !saved.contains(day) { run = 0 }
             day = Stats.nextDay(after: day, calendar)
         }
         longestStreak = best

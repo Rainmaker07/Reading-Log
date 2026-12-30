@@ -14,6 +14,7 @@ enum GoogleBooks {
         var publishedDate: String?
         var pageCount: Int?
         var imageLinks: Links?
+        var categories: [String]?
     }
     private struct Links: Decodable { var thumbnail: String? }
 
@@ -43,7 +44,8 @@ enum GoogleBooks {
                 .replacingOccurrences(of: "&edge=curl", with: "")
             return FoundBook(id: "google:" + item.id, title: info.title ?? "Untitled", author: info.authors?.first ?? "",
                              pages: info.pageCount ?? 0, year: info.publishedDate.flatMap { Int($0.prefix(4)) },
-                             imageURL: cover.flatMap(URL.init(string:)))
+                             imageURL: cover.flatMap(URL.init(string:)),
+                             genre: Genre.guess(info.categories ?? []), source: "Google Books")
         }
     }
 }
