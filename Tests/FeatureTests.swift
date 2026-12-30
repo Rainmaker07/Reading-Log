@@ -146,7 +146,7 @@ final class AudiobookTests: XCTestCase {
         var asked: [String] = []
         let printed = FoundBook(id: "p", title: "Emma", author: "Jane Austen", pages: 400)
         let heard = FoundBook(id: "a", title: "Emma", author: "Jane Austen", pages: 0, audioMinutes: 885)
-        let search = BookSearch(pause: .zero, listen: { asked.append($0); return [heard] }, find: { _ in [printed] })
+        let search = BookSearch(pause: .zero, find: { _ in [printed] }, listen: { asked.append($0); return [heard] })
         await search.run("9780141439587")
         XCTAssertEqual(asked, ["Emma Jane Austen"])
         XCTAssertEqual(search.results, [printed])

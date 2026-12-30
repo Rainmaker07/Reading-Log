@@ -38,7 +38,7 @@ struct LibraryView: View {
                 }
                 Button("Add a book", systemImage: "plus") { showAdd = true }
             }
-            .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
+            .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView() }.closesForSession() }
             .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
             .sheet(isPresented: $showQuotes) { QuotesView().closesForSession() }
             .sheet(isPresented: $showData) { DataView().closesForSession() }

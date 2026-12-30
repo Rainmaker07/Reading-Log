@@ -4,8 +4,6 @@ import AVFoundation
 import VisionKit
 
 struct BookSearchView: View {
-    var isSheet = false
-
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var settings: SettingsStore
@@ -17,10 +15,10 @@ struct BookSearchView: View {
     @State private var showScanner = false
     @State private var cameraDenied = false
 
-    /// The sheet wears the colours of the Today screen. The Search tab stays plain, like the tabs beside it.
-    private var theme: Companion.Theme? { isSheet ? settings.value.companion.theme : nil }
-    private var quiet: AnyShapeStyle { theme.map { AnyShapeStyle($0.lowerText.opacity(0.75)) } ?? AnyShapeStyle(.secondary) }
-    private var rowColor: Color? { theme?.rowColor }
+    /// The sheet wears the colours of the Today screen.
+    private var theme: Companion.Theme { settings.value.companion.theme }
+    private var quiet: AnyShapeStyle { AnyShapeStyle(theme.lowerText.opacity(0.75)) }
+    private var rowColor: Color { theme.rowColor }
 
     private var mine: [Book] {
         text.isEmpty ? [] : books.filter { $0.title.localizedCaseInsensitiveContains(text) || $0.author.localizedCaseInsensitiveContains(text) }
@@ -30,18 +28,18 @@ struct BookSearchView: View {
         List {
             Group { rows }.listRowBackground(rowColor)
         }
-        .foregroundStyle(theme?.lowerText ?? .primary)
-        .scrollContentBackground(isSheet ? .hidden : .automatic)
-        .background { theme?.backdrop.ignoresSafeArea() }
-        .preferredColorScheme(theme.map { $0.isLowerDark ? .dark : .light })
-        .navigationTitle(isSheet ? "Add a book" : "Search")
-        .navigationBarTitleDisplayMode(isSheet ? .inline : .large)
+        .foregroundStyle(theme.lowerText)
+        .scrollContentBackground(.hidden)
+        .background { theme.backdrop.ignoresSafeArea() }
+        .preferredColorScheme(theme.isLowerDark ? .dark : .light)
+        .navigationTitle("Add a book")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $text, prompt: "Title, author or ISBN")
         .toolbar {
-            if isSheet { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
         }
         .task(id: text) { await search.run(text) }
-        .sheet(item: $draft) { draft in BookEditor(draft: draft) { if isSheet { dismiss() } }.closesForSession() }
+        .sheet(item: $draft) { draft in BookEditor(draft: draft) { dismiss() }.closesForSession() }
         .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
         .sheet(isPresented: $showScanner) {
             NavigationStack {

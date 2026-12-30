@@ -64,7 +64,7 @@ struct TodayView: View {
         .sensoryFeedback(.success, trigger: total >= settings.value.dailyGoal) { _, now in now }
         .sheet(isPresented: $showGallery) { CompanionGallery().closesForSession() }
         .sheet(isPresented: $showStreak) { StreakView().closesForSession() }
-        .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView(isSheet: true) }.closesForSession() }
+        .sheet(isPresented: $showAdd) { NavigationStack { BookSearchView() }.closesForSession() }
         .sheet(item: $logging, onDismiss: { finished = justFinished; justFinished = nil }) { book in
             LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
         }
@@ -90,6 +90,8 @@ struct TodayView: View {
                             .font(.headline)
                             .labelStyle(.titleAndIcon)
                             .padding(.horizontal, 14).frame(height: 44)
+                            // Without this a tap between the flame and the number misses.
+                            .contentShape(.capsule)
                     }
                     .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .capsule)

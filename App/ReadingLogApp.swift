@@ -77,7 +77,7 @@ enum SaveProblem {
     }
 }
 
-enum AppTab: Hashable { case today, goals, journey, library, together, search }
+enum AppTab: Hashable { case today, goals, journey, library, together }
 
 struct RootView: View {
     @EnvironmentObject private var session: SessionManager
@@ -95,9 +95,6 @@ struct RootView: View {
             Tab("Journey", systemImage: "calendar", value: AppTab.journey) { JourneyView() }
             Tab("Library", systemImage: "books.vertical", value: AppTab.library) { LibraryView() }
             Tab("Together", systemImage: "person.2", value: AppTab.together) { TogetherView() }
-            Tab(value: AppTab.search, role: .search) {
-                NavigationStack { BookSearchView() }
-            }
         }
         .fullScreenCover(isPresented: $showSession) {
             SessionView(finishRequested: $finishRequested)

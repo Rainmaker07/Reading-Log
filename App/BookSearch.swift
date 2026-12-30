@@ -15,8 +15,10 @@ final class BookSearch {
     @ObservationIgnored private let find: @MainActor (String) async throws -> [FoundBook]
     @ObservationIgnored private let listen: (@MainActor (String) async throws -> [FoundBook])?
 
-    init(pause: Duration = .milliseconds(400), listen: (@MainActor (String) async throws -> [FoundBook])? = nil,
-         find: @escaping @MainActor (String) async throws -> [FoundBook] = { try await Catalogue.search($0) }) {
+    /// `find` comes first so that a trailing closure means the book search.
+    init(pause: Duration = .milliseconds(400),
+         find: @escaping @MainActor (String) async throws -> [FoundBook] = { try await Catalogue.search($0) },
+         listen: (@MainActor (String) async throws -> [FoundBook])? = nil) {
         self.pause = pause
         self.listen = listen
         self.find = find
