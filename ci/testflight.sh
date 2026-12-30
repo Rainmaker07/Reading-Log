@@ -30,11 +30,21 @@ P
 export_=(xcodebuild -exportArchive -archivePath build/ReadingLog.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${auth[@]}")
 # Reading together needs iCloud set up for the app. Until it is, the app is sent
 # without it rather than not at all.
-if "${archive[@]}" TOGETHER=YES APP_ENTITLEMENTS=ci/Together.entitlements > build/release.txt 2>&1 && "${export_[@]}" > build/release.txt 2>&1; then
-  echo "::notice::Build $number uploaded to TestFlight, with reading together"
+# The project always signs with this file, so iCloud is added by changing what is in it.
+entitlements=App/ReadingLog.entitlements
+cp "$entitlements" build/plain.entitlements
+cp ci/Together.entitlements "$entitlements"
+# An app that says it has iCloud but was signed without it crashes, so look at what was signed.
+has_icloud() {
+  codesign -d --entitlements - build/ReadingLog.xcarchive/Products/Applications/ReadingLog.app 2>/dev/null \
+    | grep -q iCloud.com.rainmaker07.readinglog || { echo "error: the app was signed without iCloud" > build/release.txt; false; }
+}
+if "${archive[@]}" TOGETHER=YES > build/release.txt 2>&1 && has_icloud && "${export_[@]}" > build/release.txt 2>&1; then
+  echo "::notice::Build $number uploaded to TestFlight, with reading together (iCloud signing checked)"
 else
   grep -E "error:|error " build/release.txt | sort -u | head -8 | sed 's/^/::warning::With iCloud: /'
   rm -rf build/ReadingLog.xcarchive build/export
+  cp build/plain.entitlements "$entitlements"
   run "${archive[@]}"
   run "${export_[@]}"
   echo "::warning::Build $number uploaded to TestFlight WITHOUT reading together. Set up iCloud for the app, then run again."
