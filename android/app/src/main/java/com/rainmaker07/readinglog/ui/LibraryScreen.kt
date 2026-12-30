@@ -1,5 +1,7 @@
 package com.rainmaker07.readinglog.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -31,12 +35,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.BookDraft
+import com.rainmaker07.readinglog.model.BookImport
+import com.rainmaker07.readinglog.model.of
 import com.rainmaker07.readinglog.model.BookStatus
 
 @Composable
 fun LibraryScreen(model: AppModel) {
     val books = model.log.books
     LaunchedEffect(Unit) { model.keepEarned() }
+    val pickExport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::openExport) }
+    model.found?.let { ImportDialog(model, it) }
     LazyColumn(
         Modifier.statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -56,8 +64,35 @@ fun LibraryScreen(model: AppModel) {
                 .sortedByDescending { if (status == BookStatus.FINISHED) it.finishedAt ?: 0 else it.addedAt }
             if (shelf.isNotEmpty()) item(status.name) { Shelf(model, status.title, shelf) }
         }
+        item("import") {
+            // Files downloaded from a website don't always say they are CSV.
+            TextButton({ pickExport.launch(arrayOf("*/*")) }) { Text("Import from Goodreads or StoryGraph") }
+        }
         gallery(model) {}
     }
+}
+
+@Composable
+private fun ImportDialog(model: AppModel, books: BookImport) {
+    val new = books.new(model.log.books)
+    val known = books.items.size - new.size
+    fun count(status: BookStatus) = new.count { it.status == status }
+    val lines = listOfNotNull(
+        "From ${books.source}: ${count(BookStatus.FINISHED)} finished, ${count(BookStatus.READING)} reading now and ${count(BookStatus.WANT_TO_READ)} up next."
+            .takeIf { new.isNotEmpty() },
+        "${known.of("book")} already in your library.".takeIf { known > 0 },
+        "${books.unfinished.of("book")} you didn't finish left out.".takeIf { books.unfinished > 0 },
+    )
+    AlertDialog(
+        onDismissRequest = { model.found = null },
+        title = { Text(if (new.isEmpty()) "Nothing new to add" else "Add ${new.size.of("book")}?") },
+        text = { Text(lines.joinToString("\n").ifEmpty { "The file has no books in it." }) },
+        confirmButton = {
+            if (new.isEmpty()) TextButton({ model.found = null }) { Text("OK") }
+            else TextButton({ model.addImported(new) }) { Text("Add") }
+        },
+        dismissButton = { if (new.isNotEmpty()) TextButton({ model.found = null }) { Text("Cancel") } },
+    )
 }
 
 @Composable

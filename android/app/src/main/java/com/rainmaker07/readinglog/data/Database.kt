@@ -17,13 +17,14 @@ import com.rainmaker07.readinglog.model.Session
 import java.time.LocalDate
 
 /** Keeps the log on the phone. Each save writes only what changed, all of it or none of it. */
-class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHelper(context, name, null, 2) {
+class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHelper(context, name, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE book (id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL,
                totalPages INTEGER NOT NULL, currentPage INTEGER NOT NULL, color INTEGER NOT NULL, status TEXT NOT NULL,
                addedAt INTEGER NOT NULL, finishedAt INTEGER, targetDate TEXT, format TEXT NOT NULL,
-               audioLength INTEGER NOT NULL, audioPosition INTEGER NOT NULL, speed REAL NOT NULL, cover TEXT, genre TEXT)""",
+               audioLength INTEGER NOT NULL, audioPosition INTEGER NOT NULL, speed REAL NOT NULL, cover TEXT, genre TEXT,
+               isbn TEXT, rating REAL NOT NULL DEFAULT 0, review TEXT NOT NULL DEFAULT '', needsDetails INTEGER NOT NULL DEFAULT 0)""",
         )
         db.execSQL(
             """CREATE TABLE entry (id TEXT PRIMARY KEY, date INTEGER NOT NULL, addedAt INTEGER NOT NULL,
@@ -35,6 +36,12 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {
         if (from < 2) db.execSQL("ALTER TABLE book ADD COLUMN genre TEXT")
+        if (from < 3) {
+            db.execSQL("ALTER TABLE book ADD COLUMN isbn TEXT")
+            db.execSQL("ALTER TABLE book ADD COLUMN rating REAL NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE book ADD COLUMN review TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE book ADD COLUMN needsDetails INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun load(): Pair<Log, Session?> {
@@ -97,6 +104,7 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
         format = text("format").let { name -> BookFormat.entries.firstOrNull { it.name == name } } ?: BookFormat.PRINT,
         audioLength = int("audioLength"), audioPosition = int("audioPosition"), speed = getDouble(at("speed")), cover = textOrNull("cover"),
         genre = Genre.named(textOrNull("genre")),
+        isbn = textOrNull("isbn"), rating = getDouble(at("rating")), review = text("review"), needsDetails = int("needsDetails") != 0,
     )
 
     private fun Book.values() = ContentValues().apply {
@@ -104,6 +112,7 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
         put("totalPages", totalPages); put("currentPage", currentPage); put("color", color.ordinal); put("status", status.name)
         put("addedAt", addedAt); put("finishedAt", finishedAt); put("targetDate", targetDate?.toString()); put("format", format.name)
         put("audioLength", audioLength); put("audioPosition", audioPosition); put("speed", speed); put("cover", cover); put("genre", genre?.name)
+        put("isbn", isbn); put("rating", rating); put("review", review); put("needsDetails", needsDetails)
     }
 
     private fun Cursor.entry() = Entry(

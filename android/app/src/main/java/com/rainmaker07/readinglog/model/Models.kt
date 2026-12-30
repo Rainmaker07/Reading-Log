@@ -75,6 +75,12 @@ data class Book(
     /** Name of the cover's image file. */
     val cover: String? = null,
     val genre: Genre? = null,
+    val isbn: String? = null,
+    /** Kept from an import. Out of 5, or 0 for none. */
+    val rating: Double = 0.0,
+    val review: String = "",
+    /** Imported, and its cover and length have not been looked up yet. */
+    val needsDetails: Boolean = false,
 ) {
     val isAudio: Boolean get() = format == BookFormat.AUDIO
     val progress: Double

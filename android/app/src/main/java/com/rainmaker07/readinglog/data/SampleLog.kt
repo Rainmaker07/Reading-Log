@@ -39,7 +39,7 @@ object SampleLog {
         ).mapIndexed { i, (title, author, pages) ->
             Book(
                 "done$i", title, author, pages, pages, CoverColor.entries[(i + 1) % CoverColor.entries.size],
-                BookStatus.FINISHED, finishedAt = moment(i * 3, 0),
+                BookStatus.FINISHED, addedAt = moment(i * 3 + 14, 0), finishedAt = moment(i * 3, 0),
             )
         }
         val amounts = listOf(14 to 18, 20 to 12, 30 to 25, 0 to 0, 26 to 30, 35 to 20, 12 to 18, 22 to 28, 50 to 0, 8 to 30, 24 to 26)

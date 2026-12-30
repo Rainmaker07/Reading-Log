@@ -147,11 +147,14 @@ class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
     }
 }
 
+private const val DAY = 86_400_000L
+
 /** Every picture that can be chosen. */
 fun Log.earned(stats: Stats, today: LocalDate): Set<Picture> {
     val full = stats.fullDays()
     val streak = stats.longestStreak(today)
-    val finished = books.count { it.status == BookStatus.FINISHED }
+    // Books finished before they were added belong on the shelf, but earn no pictures.
+    val finished = books.count { it.status == BookStatus.FINISHED && (it.finishedAt ?: 0) >= it.addedAt - DAY }
     return Picture.entries.filter { it in settings.unlocked || it.isUnlocked(full, streak, finished) }.toSet()
 }
 

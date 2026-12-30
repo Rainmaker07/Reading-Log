@@ -2,6 +2,7 @@ package com.rainmaker07.readinglog.ui
 
 import android.app.Application
 import android.database.SQLException
+import android.net.Uri
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -17,7 +18,9 @@ import com.rainmaker07.readinglog.data.OpenLibrary
 import com.rainmaker07.readinglog.data.Web
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.BookFormat
+import com.rainmaker07.readinglog.model.BookStatus
 import com.rainmaker07.readinglog.model.BookDraft
+import com.rainmaker07.readinglog.model.BookImport
 import com.rainmaker07.readinglog.model.Entry
 import com.rainmaker07.readinglog.model.FoundBook
 import com.rainmaker07.readinglog.model.Log
@@ -25,12 +28,18 @@ import com.rainmaker07.readinglog.model.ReadingSettings
 import com.rainmaker07.readinglog.model.Session
 import com.rainmaker07.readinglog.model.Stats
 import com.rainmaker07.readinglog.model.deleting
+import com.rainmaker07.readinglog.model.importing
 import com.rainmaker07.readinglog.model.keepEarned
 import com.rainmaker07.readinglog.model.logging
 import com.rainmaker07.readinglog.model.quickAdding
 import com.rainmaker07.readinglog.model.saving
 import com.rainmaker07.readinglog.model.undoingLast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -73,12 +82,83 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Title of the book that was just finished. */
     var finished by mutableStateOf<String?>(null)
     var problem by mutableStateOf<String?>(null)
+    /** A file that has been read and waits for a yes. */
+    var found by mutableStateOf<BookImport?>(null)
+    private var isFilling = false
 
     init {
         database?.load()?.let { (savedLog, savedSession) ->
             log = savedLog
             session = savedSession
         }
+        fillDetails()
+    }
+
+    /** Reads the chosen export. Nothing is added until it is confirmed. */
+    fun openExport(file: Uri) = viewModelScope.launch {
+        val text = withContext(Dispatchers.IO) {
+            try {
+                getApplication<Application>().contentResolver.openInputStream(file)?.use { it.readBytes().decodeToString() }
+            } catch (e: IOException) {
+                null
+            } catch (e: SecurityException) {
+                null
+            }
+        }
+        val books = text?.let(BookImport::of)
+        if (books == null) problem = "This doesn't look like an export from Goodreads or StoryGraph." else found = books
+    }
+
+    fun addImported(items: List<BookImport.Item>) {
+        found = null
+        if (change(log.importing(items, zone = zone))) fillDetails()
+    }
+
+    /** Finds covers and page counts for imported books, one a second. Carries on next time if interrupted. */
+    fun fillDetails() {
+        if (isFilling || database == null) return
+        isFilling = true
+        viewModelScope.launch {
+            // Books that couldn't be looked up wait until the app opens again.
+            val skipped = HashSet<String>()
+            while (skipped.size < 3) {
+                val book = log.books.filter { it.needsDetails && it.id !in skipped }.maxByOrNull { it.addedAt } ?: break
+                try {
+                    fill(book)
+                } catch (e: IOException) {
+                    skipped.add(book.id)
+                } catch (e: JSONException) {
+                    skipped.add(book.id)
+                }
+                delay(1000)
+            }
+            isFilling = false
+        }
+    }
+
+    private suspend fun fill(book: Book) {
+        var found = book.isbn?.let { OpenLibrary.search("isbn:$it") }.orEmpty()
+        if (found.isEmpty()) found = OpenLibrary.search("${book.title} ${book.author}")
+        // The recording of an audiobook, only if the title agrees.
+        val recording = if (book.isAudio) Audible.search("${book.title} ${book.author}")
+            .firstOrNull { it.title.substringBefore(':').equals(book.title.substringBefore(':'), ignoreCase = true) } else null
+        val data = if (book.cover != null) null else (recording ?: found.firstOrNull { it.hasCover })?.largeCover()
+        val name = data?.takeIf { Covers.decode(it, 100) != null }?.let { covers.save(it) }
+        // The book may have changed or gone in the meantime.
+        val now = log.book(book.id)
+        if (now == null) {
+            covers.delete(name)
+            return
+        }
+        val pages = if (now.isAudio || now.totalPages > 0) now.totalPages else found.firstOrNull { it.pages > 0 }?.pages ?: 0
+        val length = if (now.isAudio && now.audioLength == 0) (recording?.audioMinutes ?: 0) * 60 else now.audioLength
+        val isFinished = now.status == BookStatus.FINISHED
+        val filled = now.copy(
+            needsDetails = false, cover = now.cover ?: name, genre = now.genre ?: found.firstNotNullOfOrNull { it.genre },
+            totalPages = pages, currentPage = if (isFinished) pages else now.currentPage,
+            audioLength = length, audioPosition = if (isFinished) length else now.audioPosition,
+        )
+        if (!change(log.copy(books = log.books.map { if (it.id == now.id) filled else it }))) covers.delete(name)
     }
 
     /** Off for samples, as tests wait until nothing moves. */
