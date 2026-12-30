@@ -213,14 +213,16 @@ struct StartWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Start", provider: LogProvider()) { entry in
             Button(intent: StartSessionIntent(audio: entry.bookIsAudio)) {
-                VStack(spacing: 2) {
-                    Image(systemName: entry.bookIsAudio ? "headphones" : "play.fill").font(.title3)
-                    Text(entry.bookIsAudio ? "Listen" : "Read").font(.caption2.bold())
+                ZStack {
+                    AccessoryWidgetBackground()
+                    VStack(spacing: 2) {
+                        Image(systemName: entry.bookIsAudio ? "headphones" : "play.fill").font(.title3)
+                        Text(entry.bookIsAudio ? "Listen" : "Read").font(.caption2.bold())
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(.circle)
             }
             .buttonStyle(.plain)
-            .background(AccessoryWidgetBackground(), in: .circle)
             .containerBackground(.clear, for: .widget)
         }
         .configurationDisplayName("Start timer")
