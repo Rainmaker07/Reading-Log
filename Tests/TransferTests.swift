@@ -64,6 +64,19 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(books.unfinished, 1)
     }
 
+    func testTheSameBookWrittenDifferentlyIsTakenOnce() {
+        var shelf = BookImport.Shelf()
+        XCTAssertTrue(shelf.add("The Hobbit (Middle-earth, #0)", "J.R.R. Tolkien", isbn: nil))
+        XCTAssertFalse(shelf.add("The Hobbit", "J. R. R. Tolkien", isbn: "9780261102217"))
+        XCTAssertFalse(shelf.add("There and Back Again", "Tolkien", isbn: "9780261102217"), "The same ISBN")
+        XCTAssertTrue(shelf.add("Sapiens: A Brief History", "Yuval Noah Harari", isbn: nil))
+        XCTAssertFalse(shelf.add("Sapiens", "Yuval Noah Harari", isbn: nil))
+        XCTAssertTrue(shelf.add("Emma", "Jane Austen", isbn: nil))
+        XCTAssertFalse(shelf.add("Emma: A Novel", "Jane Austen", isbn: nil))
+        XCTAssertTrue(shelf.add("Star Wars: Thrawn", "Timothy Zahn", isbn: nil))
+        XCTAssertTrue(shelf.add("Star Wars: Outbound Flight", "Timothy Zahn", isbn: nil))
+    }
+
     func testOtherFilesAreRefused() {
         XCTAssertThrowsError(try BookImport("name,price\nMilk,2"))
         XCTAssertThrowsError(try BookImport(""))

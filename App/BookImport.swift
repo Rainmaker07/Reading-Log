@@ -16,13 +16,39 @@ struct BookImport: Equatable {
         var rating = 0.0
         var review = ""
 
-        /// Two copies of a book count as the same one.
-        var key: String { Self.key(title, author) }
-        static func key(_ title: String, _ author: String) -> String {
+    }
+
+    /// Knows the books it has been given, so that no book is taken twice. The two
+    /// sites write series, subtitles, initials and editions differently.
+    struct Shelf {
+        private var isbns: Set<String> = []
+        private var titles: Set<String> = []
+        /// The titles of books with a subtitle, without it.
+        private var short: Set<String> = []
+
+        /// False if the book was there already.
+        @discardableResult
+        mutating func add(_ title: String, _ author: String, isbn: String?) -> Bool {
             // Goodreads adds the series, as in "Dune (Dune, #1)".
-            let short = title.replacingOccurrences(of: #"\s*\([^()]*#[^()]*\)\s*$"#, with: "", options: .regularExpression)
-            return "\(short)|\(author)".folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            let name = title.replacingOccurrences(of: #"\s*\([^()]*#[^()]*\)\s*$"#, with: "", options: .regularExpression)
+            let main = String(name.prefix { $0 != ":" })
+            let by = Self.plain(author)
+            let full = Self.plain(name) + "|" + by, start = Self.plain(main) + "|" + by
+            // A subtitle may be missing on one side, but two different ones are two books.
+            let hasSubtitle = main != name
+            let isKnown = isbn.map(isbns.contains) == true || titles.contains(full) || short.contains(full)
+                || (hasSubtitle && titles.contains(start))
+            if let isbn { isbns.insert(isbn) }
+            titles.insert(full)
+            if hasSubtitle { short.insert(start) }
+            return !isKnown
+        }
+
+        /// Only the letters and numbers, so spacing, punctuation and accents don't count.
+        private static func plain(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "and")
+                .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .filter { $0.isLetter || $0.isNumber }
         }
     }
 
@@ -45,10 +71,10 @@ struct BookImport: Equatable {
 
     private init(source: String, _ table: CSV, _ calendar: Calendar, _ read: ([String: String], Calendar) -> Item?) {
         self.source = source
-        var seen: Set<String> = [], items: [Item] = []
+        var seen = Shelf(), items: [Item] = []
         for row in table.rows where !(row["title"] ?? "").isEmpty {
             guard let item = read(row, calendar) else { unfinished += 1; continue }
-            if seen.insert(item.key).inserted { items.append(item) }
+            if seen.add(item.title, item.author, isbn: item.isbn) { items.append(item) }
         }
         self.items = items
     }
@@ -127,8 +153,9 @@ extension BookImport {
     /// The books that are not in the library yet.
     @MainActor
     func new(in context: ModelContext) -> [Item] {
-        let mine = Set(((try? context.fetch(FetchDescriptor<Book>())) ?? []).map { Item.key($0.title, $0.author) })
-        return items.filter { !mine.contains($0.key) }
+        var mine = Shelf()
+        for book in (try? context.fetch(FetchDescriptor<Book>())) ?? [] { mine.add(book.title, book.author, isbn: book.isbn) }
+        return items.filter { mine.add($0.title, $0.author, isbn: $0.isbn) }
     }
 
     /// Adds them, newest first in the file's own order. Covers and missing page counts follow later.
