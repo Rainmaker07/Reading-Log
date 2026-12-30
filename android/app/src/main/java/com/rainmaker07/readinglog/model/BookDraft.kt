@@ -18,6 +18,8 @@ data class FoundBook(
     val audioMinutes: Int = 0,
     val genre: Genre? = null,
     val source: String = "Open Library",
+    /** The language's English name, where the catalogue says. */
+    val language: String? = null,
 ) {
     val isAudio: Boolean get() = audioMinutes > 0
     val hasCover: Boolean get() = coverId != null || coverUrl != null

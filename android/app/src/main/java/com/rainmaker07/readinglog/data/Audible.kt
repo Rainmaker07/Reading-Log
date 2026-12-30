@@ -52,6 +52,7 @@ object Audible {
             author = item.optJSONArray("authors")?.optJSONObject(0)?.optString("name").orEmpty(), pages = 0,
             year = released.take(4).toIntOrNull(), coverUrl = image.ifEmpty { null },
             audioMinutes = minutes, genre = Genre.guess(genres), source = "Audible",
+            language = item.optString("language").ifEmpty { null },
         )
     }
 

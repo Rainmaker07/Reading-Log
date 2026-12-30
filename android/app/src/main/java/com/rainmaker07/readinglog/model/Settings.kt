@@ -27,6 +27,10 @@ data class ReadingSettings(
     /** Whether listening fills a page goal. */
     val countListening: Boolean = true,
     val challenges: List<Challenge> = emptyList(),
+    /** Print books can be logged as a percentage, as e-readers show it. */
+    val logByPercent: Boolean = false,
+    /** A two-letter code, or empty for any language. */
+    val searchLanguage: String = "en",
 ) {
     val dailyGoal: Int get() = if (unit == GoalUnit.PAGES) pagesGoal else minutesGoal
 
@@ -48,6 +52,8 @@ data class ReadingSettings(
         .put("currentBookId", currentBookId)
         .put("countListening", countListening)
         .put("challenges", JSONArray(challenges.map { it.toJson() }))
+        .put("logByPercent", logByPercent)
+        .put("searchLanguage", searchLanguage)
         .toString()
 
     companion object {
@@ -75,6 +81,8 @@ data class ReadingSettings(
                 unlocked = json.strings("unlocked").mapNotNull { Picture.of(it) }.toSet(),
                 currentBookId = if (json.isNull("currentBookId")) null else json.optString("currentBookId"),
                 countListening = json.optBoolean("countListening", usual.countListening),
+                logByPercent = json.optBoolean("logByPercent", usual.logByPercent),
+                searchLanguage = json.optString("searchLanguage", usual.searchLanguage),
                 challenges = json.optJSONArray("challenges")?.let { all -> List(all.length()) { challenge(all.optJSONObject(it)) }.filterNotNull() }.orEmpty(),
             )
         }

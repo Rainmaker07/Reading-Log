@@ -11,10 +11,14 @@ import java.net.URLEncoder
 /** Google Books, for builds made with a key. */
 object GoogleBooks {
     /** Fails like any catalogue that can't be asked. Without a key it simply has nothing. */
-    suspend fun search(text: String): List<FoundBook> {
+    suspend fun search(text: String): List<FoundBook> = search(text, SearchLanguage.ANY)
+
+    suspend fun search(text: String, language: SearchLanguage): List<FoundBook> {
         if (BuildConfig.GOOGLE_BOOKS_KEY.isEmpty()) return emptyList()
         val query = URLEncoder.encode(text, "UTF-8")
-        return decodeBooks(Web.get("https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=20&key=${BuildConfig.GOOGLE_BOOKS_KEY}").decodeToString())
+        // An ISBN names one edition, whatever its language.
+        val only = if (language == SearchLanguage.ANY || text.startsWith("isbn:")) "" else "&langRestrict=${language.code}"
+        return decodeBooks(Web.get("https://www.googleapis.com/books/v1/volumes?q=$query&maxResults=20$only&key=${BuildConfig.GOOGLE_BOOKS_KEY}").decodeToString())
     }
 
     fun decodeBooks(text: String): List<FoundBook> {

@@ -22,7 +22,11 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +37,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
+import com.rainmaker07.readinglog.data.Catalogue
+import com.rainmaker07.readinglog.data.SearchLanguage
 import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.data.OpenLibrary
 import com.rainmaker07.readinglog.model.BookDraft
@@ -59,7 +67,13 @@ import com.rainmaker07.readinglog.model.of
 fun AddBookScreen(model: AppModel) {
     val theme = model.log.settings.picture.theme
     Sheet("Add a book", model::back, rgb(theme.backdrop), theme.onLower) {
-        Column(Modifier.padding(horizontal = 16.dp)) { SearchPane(model, remember { BookSearch(listen = Audible::search) }, theme.panel, theme.onLower) }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            fun language() = SearchLanguage.of(model.log.settings.searchLanguage)
+            val search = remember {
+                BookSearch(listen = { language().filter(Audible.search(it)) }, find = { Catalogue.search(it, language()) })
+            }
+            SearchPane(model, search, theme.panel, theme.onLower)
+        }
     }
 }
 
@@ -67,7 +81,9 @@ fun AddBookScreen(model: AppModel) {
 private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPanel: Color) {
     val quiet = onPanel.copy(alpha = 0.75f)
     val text = search.text
-    LaunchedEffect(text) { search.run() }
+    val language = SearchLanguage.of(model.log.settings.searchLanguage)
+    var isChoosing by remember { mutableStateOf(false) }
+    LaunchedEffect(text, language) { search.run() }
     val mine = if (text.isBlank()) emptyList() else model.log.books.filter {
         it.title.contains(text.trim(), ignoreCase = true) || it.author.contains(text.trim(), ignoreCase = true)
     }
@@ -88,7 +104,19 @@ private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPane
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
         ),
     )
-    LazyColumn(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box {
+        TextButton({ isChoosing = true }, colors = ButtonDefaults.textButtonColors(contentColor = onPanel)) { Text("Language: ${language.title}") }
+        DropdownMenu(isChoosing, { isChoosing = false }) {
+            for (option in SearchLanguage.entries) {
+                DropdownMenuItem({ Text(option.title) }, {
+                    isChoosing = false
+                    search.forget()
+                    model.updateSettings { it.copy(searchLanguage = option.code) }
+                })
+            }
+        }
+    }
+    LazyColumn(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (text.isEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TypeItIn(panel, onPanel) { type("") }

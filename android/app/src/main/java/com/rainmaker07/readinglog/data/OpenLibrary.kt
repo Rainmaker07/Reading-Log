@@ -19,8 +19,12 @@ object OpenLibrary {
         }
     }
 
-    suspend fun search(text: String): List<FoundBook> {
-        val query = URLEncoder.encode(text, "UTF-8")
+    suspend fun search(text: String): List<FoundBook> = search(text, SearchLanguage.ANY)
+
+    suspend fun search(text: String, language: SearchLanguage): List<FoundBook> {
+        // An ISBN names one edition, whatever its language.
+        val words = if (language.libraryCode == null || text.startsWith("isbn:")) text else "$text language:${language.libraryCode}"
+        val query = URLEncoder.encode(words, "UTF-8")
         val fields = "key,title,author_name,number_of_pages_median,first_publish_year,cover_i,subject"
         return decode(Web.get("https://openlibrary.org/search.json?q=$query&limit=20&fields=$fields").decodeToString())
     }

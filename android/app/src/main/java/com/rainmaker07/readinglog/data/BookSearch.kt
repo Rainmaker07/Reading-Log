@@ -27,6 +27,11 @@ class BookSearch(
         private set
     private var searched = ""
 
+    /** Asks again for the same words next time, after the language changed. */
+    fun forget() {
+        searched = ""
+    }
+
     /** Cancelled and started again each time the text changes. */
     suspend fun run() {
         val query = text.trim()

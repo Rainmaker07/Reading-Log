@@ -143,6 +143,13 @@ fun Long.toDay(zone: ZoneId): LocalDate = Instant.ofEpochMilli(this).atZone(zone
 fun List<Book>.finishedIn(year: Int, zone: ZoneId): List<Book> =
     filter { it.status == BookStatus.FINISHED && it.finishedAt?.toDay(zone)?.year == year }.sortedBy { it.finishedAt }
 
+/** Progress as e-readers give it, turned into pages and back. */
+object Percent {
+    /** The first page at which a book is that far along. */
+    fun page(percent: Int, total: Int): Int = (percent.coerceIn(0, 100) * total + 99) / 100
+    fun of(page: Int, total: Int): Int = if (total > 0) min(100, page * 100 / total) else 0
+}
+
 /** "1 page", "2 pages". */
 fun Int.of(noun: String) = "$this $noun${if (this == 1) "" else "s"}"
 

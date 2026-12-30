@@ -23,8 +23,8 @@ object CoverSearch {
 
     suspend fun search(
         book: Book,
-        google: suspend (String) -> List<FoundBook> = GoogleBooks::search,
-        open: suspend (String) -> List<FoundBook> = OpenLibrary::search,
+        google: suspend (String) -> List<FoundBook> = { GoogleBooks.search(it) },
+        open: suspend (String) -> List<FoundBook> = { OpenLibrary.search(it) },
     ): Found {
         val title = plainTitle(book.title)
         val surname = book.author.trim().substringAfterLast(' ')

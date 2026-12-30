@@ -38,3 +38,17 @@ class CoverSearchTests {
         assertEquals("Sapiens", com.rainmaker07.readinglog.data.CoverSearch.plainTitle("Sapiens: A Brief History of Humankind"))
     }
 }
+
+class PercentAndLanguageTests {
+    @Test fun percentAndPagesAgree() {
+        val percent = com.rainmaker07.readinglog.model.Percent
+        for (total in listOf(100, 101, 333, 904)) for (p in 0..100) assertEquals(p, percent.of(percent.page(p, total), total))
+    }
+
+    @Test fun otherLanguagesAreLeftOut() {
+        val found = com.rainmaker07.readinglog.model.FoundBook("a", "A", "", 0, language = "german")
+        val english = com.rainmaker07.readinglog.data.SearchLanguage.ENGLISH
+        assertEquals(0, english.filter(listOf(found)).size)
+        assertEquals(1, english.filter(listOf(found.copy(language = null))).size)
+    }
+}

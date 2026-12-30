@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilledTonalIconButton
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.color
 import com.rainmaker07.readinglog.art.onColor
+import com.rainmaker07.readinglog.model.Percent
 import com.rainmaker07.readinglog.model.hoursMinutes
 import com.rainmaker07.readinglog.model.of
 import com.rainmaker07.readinglog.model.short
@@ -77,7 +79,10 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
     // Kept from when the screen opened, as saving moves the book while this is still on screen.
     val book = remember { model.log.book(screen.bookId) } ?: return
     val seconds = screen.seconds
-    val lastPage = max(book.currentPage, book.totalPages)
+    var totalPages by remember { mutableIntStateOf(book.totalPages) }
+    val lastPage = max(book.currentPage, totalPages)
+    val byPercent = model.log.settings.logByPercent && !book.isAudio
+    var isAskingPages by remember { mutableStateOf(false) }
     val lastPosition = max(book.audioPosition, book.audioLength)
     val timed = ((seconds ?: 0) / 60.0).roundToInt()
 
@@ -113,7 +118,19 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
             Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BigText(if (book.isAudio) position.hoursMinutes else "$page", if (book.isAudio) 60 else 76)
+            if (!book.isAudio) Choice(listOf(false, true), byPercent, { if (it) "Percent" else "Page" }) { chosen ->
+                model.updateSettings { it.copy(logByPercent = chosen) }
+            }
+            val percent = Percent.of(page, totalPages)
+            fun move(to: Int) {
+                page = Percent.page(to, totalPages).coerceIn(book.currentPage, lastPage)
+            }
+            if (byPercent && totalPages <= 0) {
+                Text("This book has no page count yet.", color = quiet)
+                Button({ isAskingPages = true }) { Text("Add its pages") }
+            }
+            val isReady = !byPercent || totalPages > 0
+            if (isReady) BigText(if (book.isAudio) position.hoursMinutes else if (byPercent) "$percent%" else "$page", if (book.isAudio) 60 else 76)
             Text(
                 if (book.isAudio) "+${advance.hoursMinutes} at ${book.speed.short}×" else "+" + added.of("page"),
                 Modifier.background(book.color.color, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -129,9 +146,22 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
                 Steps("of ${book.audioLength.hoursMinutes}", "One minute earlier", "One minute later") {
                     position = (position + it * 60).coerceIn(book.audioPosition, lastPosition)
                 }
-            } else {
+            } else if (!byPercent) {
                 PageRuler(page, book.currentPage..lastPage, book.color.color) { page = it }
-                Steps("of ${book.totalPages}", "One page less", "One page more") { page = (page + it).coerceIn(book.currentPage, lastPage) }
+                Steps("of $totalPages", "One page less", "One page more") { page = (page + it).coerceIn(book.currentPage, lastPage) }
+            } else if (totalPages > 0) {
+                val from = Percent.of(book.currentPage, totalPages)
+                if (from < 100) Slider(
+                    percent.toFloat(), { move(it.roundToInt()) }, Modifier.semantics { contentDescription = "Percent" },
+                    valueRange = from.toFloat()..100f,
+                    colors = SliderDefaults.colors(thumbColor = book.color.color, activeTrackColor = book.color.color),
+                )
+                Steps("page $page of $totalPages", "One percent less", "One percent more") {
+                    val before = page
+                    move(Percent.of(page, totalPages) + it)
+                    // A short book has less than one page in a percent.
+                    if (page == before) page = (page + it).coerceIn(book.currentPage, lastPage)
+                }
             }
             Card {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,6 +174,11 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
                 }
             }
         }
+    }
+    if (isAskingPages) AskText("How many pages does it have?", "Pages", "Set", isNumber = true, onDismiss = { isAskingPages = false }) { text ->
+        val pages = text.trim().toIntOrNull()?.takeIf { it > 0 }?.coerceAtMost(20_000) ?: return@AskText
+        totalPages = max(pages, page)
+        model.setPages(book.id, totalPages)
     }
 }
 

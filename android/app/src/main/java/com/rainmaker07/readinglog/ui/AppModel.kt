@@ -233,6 +233,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** A book from someone in your group. */
     fun add(book: Book): Boolean = change(log.copy(books = log.books + book)).also { if (it) fillDetails() }
 
+    fun setPages(bookId: String, pages: Int) {
+        change(log.copy(books = log.books.map { if (it.id == bookId) it.copy(totalPages = pages) else it }))
+    }
+
     fun rate(book: Book, stars: Double) {
         change(log.copy(books = log.books.map { if (it.id == book.id) it.copy(rating = stars) else it }))
         together.updateReads()

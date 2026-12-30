@@ -9,10 +9,13 @@ import java.text.Normalizer
 
 /** Google Books and Open Library together. Google's books come first, and each is filled in from the other. */
 object Catalogue {
+    suspend fun search(text: String, language: SearchLanguage): List<FoundBook> =
+        search(text, { GoogleBooks.search(it, language) }, { OpenLibrary.search(it, language) })
+
     suspend fun search(
         text: String,
-        first: suspend (String) -> List<FoundBook> = GoogleBooks::search,
-        second: suspend (String) -> List<FoundBook> = OpenLibrary::search,
+        first: suspend (String) -> List<FoundBook> = { GoogleBooks.search(it) },
+        second: suspend (String) -> List<FoundBook> = { OpenLibrary.search(it) },
     ): List<FoundBook> = coroutineScope {
         // Google may be over its daily limit, which is not worth mentioning.
         val asked = async { attempt { first(text) } }
