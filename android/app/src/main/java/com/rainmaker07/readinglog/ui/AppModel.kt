@@ -12,7 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
-import com.rainmaker07.readinglog.data.Catalogue
+import com.rainmaker07.readinglog.data.CoverSearch
 import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.data.Database
 import com.rainmaker07.readinglog.data.OpenLibrary
@@ -125,15 +125,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         isFilling = true
         viewModelScope.launch {
             // Books that couldn't be looked up wait until the app opens again.
-            val skipped = HashSet<String>()
-            while (skipped.size < 3) {
-                val book = log.books.filter { it.needsDetails && it.id !in skipped }.maxByOrNull { it.addedAt } ?: break
+            var failed = 0
+            val later = HashSet<String>()
+            while (failed < 3) {
+                val book = log.books.filter { it.needsDetails && it.id !in later }.maxByOrNull { it.addedAt } ?: break
                 try {
-                    fill(book)
+                    // Google turns requests away when it has had too many, so ask again another time.
+                    if (fill(book)) later.add(book.id)
                 } catch (e: IOException) {
-                    skipped.add(book.id)
+                    failed++
+                    later.add(book.id)
                 } catch (e: JSONException) {
-                    skipped.add(book.id)
+                    failed++
+                    later.add(book.id)
                 }
                 delay(1000)
             }
@@ -141,29 +145,44 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun fill(book: Book) {
-        var found = book.isbn?.let { Catalogue.search("isbn:$it") }.orEmpty()
-        if (found.isEmpty()) found = Catalogue.search("${book.title} ${book.author}")
+    /** Looks for every book without a cover again, and says how many there are. */
+    fun findCovers(): Int {
+        val count = log.books.count { it.cover == null }
+        if (count > 0 && change(log.copy(books = log.books.map { if (it.cover == null) it.copy(needsDetails = true) else it }))) fillDetails()
+        return count
+    }
+
+    /** True if the book is still without a cover because Google could not be asked. */
+    private suspend fun fill(book: Book): Boolean {
+        val answer = CoverSearch.search(book)
+        val found = answer.books
         // The recording of an audiobook, only if the title agrees.
         val recording = if (book.isAudio) Audible.search("${book.title} ${book.author}")
             .firstOrNull { it.title.substringBefore(':').equals(book.title.substringBefore(':'), ignoreCase = true) } else null
-        val data = if (book.cover != null) null else (recording ?: found.firstOrNull { it.hasCover })?.largeCover()
+        var data: ByteArray? = if (book.cover != null) null else recording?.largeCover()
+        // Another edition's cover may work where the first doesn't.
+        if (book.cover == null) for (address in answer.covers.take(4)) {
+            if (data != null) break
+            data = Web.picture(address)?.takeIf { Covers.decode(it, 100) != null }
+        }
         val name = data?.takeIf { Covers.decode(it, 100) != null }?.let { covers.save(it) }
         // The book may have changed or gone in the meantime.
         val now = log.book(book.id)
         if (now == null) {
             covers.delete(name)
-            return
+            return false
         }
         val pages = if (now.isAudio || now.totalPages > 0) now.totalPages else found.firstOrNull { it.pages > 0 }?.pages ?: 0
         val length = if (now.isAudio && now.audioLength == 0) (recording?.audioMinutes ?: 0) * 60 else now.audioLength
         val isFinished = now.status == BookStatus.FINISHED
+        val isWaiting = name == null && now.cover == null && answer.wasRefused
         val filled = now.copy(
-            needsDetails = false, cover = now.cover ?: name, genre = now.genre ?: found.firstNotNullOfOrNull { it.genre },
+            needsDetails = isWaiting, cover = now.cover ?: name, genre = now.genre ?: found.firstNotNullOfOrNull { it.genre },
             totalPages = pages, currentPage = if (isFinished) pages else now.currentPage,
             audioLength = length, audioPosition = if (isFinished) length else now.audioPosition,
         )
         if (!change(log.copy(books = log.books.map { if (it.id == now.id) filled else it }))) covers.delete(name)
+        return isWaiting
     }
 
     /** Off for samples, as tests wait until nothing moves. */

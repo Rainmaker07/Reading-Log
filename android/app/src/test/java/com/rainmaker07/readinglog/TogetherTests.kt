@@ -31,3 +31,10 @@ class TogetherTests {
         assertEquals(3, pairStreak(days, days.drop(1), today))
     }
 }
+
+class CoverSearchTests {
+    @Test fun seriesAndSubtitlesAreLeftOutOfSearches() {
+        assertEquals("Dune", com.rainmaker07.readinglog.data.CoverSearch.plainTitle("Dune (Dune, #1)"))
+        assertEquals("Sapiens", com.rainmaker07.readinglog.data.CoverSearch.plainTitle("Sapiens: A Brief History of Humankind"))
+    }
+}

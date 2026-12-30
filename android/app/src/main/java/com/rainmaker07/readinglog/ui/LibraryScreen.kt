@@ -26,6 +26,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,6 +46,15 @@ import com.rainmaker07.readinglog.model.BookStatus
 @Composable
 fun LibraryScreen(model: AppModel) {
     val books = model.log.books
+    var looking by remember { mutableStateOf<Int?>(null) }
+    looking?.let { count ->
+        AlertDialog(
+            onDismissRequest = { looking = null },
+            title = { Text("Looking for ${count.of("cover")}") },
+            text = { Text("They appear over the next few minutes while the app is open.") },
+            confirmButton = { TextButton({ looking = null }) { Text("OK") } },
+        )
+    }
     LaunchedEffect(Unit) { model.keepEarned() }
     val pickExport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::openExport) }
     model.found?.let { ImportDialog(model, it) }
@@ -66,7 +79,10 @@ fun LibraryScreen(model: AppModel) {
         }
         item("import") {
             // Files downloaded from a website don't always say they are CSV.
-            TextButton({ pickExport.launch(arrayOf("*/*")) }) { Text("Import from Goodreads or StoryGraph") }
+            Column {
+                TextButton({ pickExport.launch(arrayOf("*/*")) }) { Text("Import from Goodreads or StoryGraph") }
+                if (books.any { it.cover == null }) TextButton({ looking = model.findCovers() }) { Text("Find missing covers") }
+            }
         }
         gallery(model) {}
     }

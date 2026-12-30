@@ -92,7 +92,7 @@ private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPane
         if (text.isEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TypeItIn(panel, onPanel) { type("") }
-                Text("Book details come from Open Library and Audible.", Modifier.padding(horizontal = 16.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
+                Text("Book details come from Google Books, Open Library and Audible.", Modifier.padding(horizontal = 16.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (mine.isNotEmpty()) item { Text("Your library", color = quiet, style = MaterialTheme.typography.titleSmall) }
