@@ -54,14 +54,6 @@ import com.rainmaker07.readinglog.model.FoundBook
 import com.rainmaker07.readinglog.model.hoursMinutes
 import com.rainmaker07.readinglog.model.of
 
-@Composable
-fun SearchScreen(model: AppModel) {
-    Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) {
-        TabTitle("Search")
-        SearchPane(model, model.search, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface)
-    }
-}
-
 /** Wears the colours of the Today screen. */
 @Composable
 fun AddBookScreen(model: AppModel) {

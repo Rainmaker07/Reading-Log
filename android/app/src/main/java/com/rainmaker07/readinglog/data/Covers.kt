@@ -37,6 +37,9 @@ class Covers(context: Context) {
         if (name != null) File(folder, name).delete()
     }
 
+    /** A saved cover at about thumbnail size, read at once. */
+    fun small(name: String): Bitmap? = File(folder, name).takeIf { it.exists() }?.let { decode(it.readBytes(), 60) }
+
     suspend fun saved(name: String, width: Int): Bitmap? = load("$name@$width", width) { File(folder, name).takeIf { it.exists() }?.readBytes() }
 
     /** A small cover for a search result. */

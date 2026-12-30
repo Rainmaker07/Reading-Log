@@ -44,7 +44,7 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 
-enum class Tab { TODAY, GOALS, JOURNEY, LIBRARY, SEARCH }
+enum class Tab { TODAY, GOALS, JOURNEY, LIBRARY, TOGETHER }
 
 /** What can open on top of the tabs. */
 sealed interface Screen {
@@ -59,6 +59,10 @@ sealed interface Screen {
     data object Challenges : Screen
     data object NewChallenge : Screen
     data object Badges : Screen
+    data object Invite : Screen
+    data object ReadingRoom : Screen
+    data class BuddyPage(val id: String) : Screen
+    data object NewBuddy : Screen
     data class PickCover(val title: String, val author: String, val onPick: (ByteArray) -> Unit) : Screen
     data class DayDetail(val day: LocalDate) : Screen
 }
@@ -66,7 +70,6 @@ sealed interface Screen {
 class AppModel(app: Application) : AndroidViewModel(app) {
     private var database: Database? = Database(app)
     val covers = Covers(app)
-    val search = BookSearch(listen = Audible::search)
 
     var log by mutableStateOf(Log())
         private set
@@ -86,6 +89,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** A file that has been read and waits for a yes. */
     var found by mutableStateOf<BookImport?>(null)
     private var isFilling = false
+    val together = TogetherModel(app, this)
 
     init {
         database?.load()?.let { (savedLog, savedSession) ->
@@ -199,11 +203,20 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         log = next
         session = nextSession
+        together.publishSoon()
         return true
     }
 
     fun updateSettings(edit: (ReadingSettings) -> ReadingSettings) {
         change(log.copy(settings = edit(log.settings)))
+    }
+
+    /** A book from someone in your group. */
+    fun add(book: Book): Boolean = change(log.copy(books = log.books + book)).also { if (it) fillDetails() }
+
+    fun rate(book: Book, stars: Double) {
+        change(log.copy(books = log.books.map { if (it.id == book.id) it.copy(rating = stars) else it }))
+        together.updateReads()
     }
 
     /** Call before goals change, so that a higher goal takes no picture away. */

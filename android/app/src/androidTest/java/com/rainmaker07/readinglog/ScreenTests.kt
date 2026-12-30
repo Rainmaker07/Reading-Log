@@ -62,7 +62,7 @@ class ScreenTests {
         waitForTotal("42")
         tap("Undo last entry")
         waitForTotal("32")
-        for ((i, tab) in listOf("Goals", "Journey", "Library", "Search").withIndex()) {
+        for ((i, tab) in listOf("Goals", "Journey", "Library", "Together").withIndex()) {
             screen.onNodeWithText(tab).performClick()
             snap("0${i + 2}-${tab.lowercase()}")
         }

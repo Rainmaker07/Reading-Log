@@ -20,6 +20,10 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Where Together shares. Empty in builds without them, which switches it off.
+        for (name in listOf("FIREBASE_PROJECT_ID", "FIREBASE_API_KEY", "FIREBASE_SENDER_ID", "FIREBASE_APP_ID", "PUSH_URL")) {
+            buildConfigField("String", name, "\"${System.getenv(name).orEmpty().trim()}\"")
+        }
         // Only for extra covers from Google Books. Empty in builds without the key.
         buildConfigField("String", "GOOGLE_BOOKS_KEY", "\"${System.getenv("GOOGLE_BOOKS_KEY").orEmpty()}\"")
     }
@@ -68,6 +72,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+
+    // Only for notifications. Sharing itself needs no library.
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

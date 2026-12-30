@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.refreshDay()
+        model.together.publishSoon()
     }
 }
 
@@ -92,7 +93,8 @@ private fun hasDarkStatusIcons(model: AppModel): Boolean {
     return when {
         top == Screen.Reading -> false
         top == Screen.AddBook -> !model.log.settings.picture.theme.isLowerDark
-        top == null && model.tab == Tab.TODAY -> true
+        top == null && (model.tab == Tab.TODAY || model.tab == Tab.TOGETHER) -> true
+        top == Screen.ReadingRoom || top is Screen.BuddyPage -> true
         else -> !isSystemInDarkTheme()
     }
 }
@@ -118,7 +120,7 @@ private fun Root(model: AppModel) {
                         Tab.GOALS -> GoalsScreen(model)
                         Tab.JOURNEY -> JourneyScreen(model)
                         Tab.LIBRARY -> LibraryScreen(model)
-                        Tab.SEARCH -> SearchScreen(model)
+                        Tab.TOGETHER -> TogetherScreen(model)
                     }
                 }
                 Tabs(model)
@@ -141,6 +143,10 @@ private fun Root(model: AppModel) {
                         Screen.Challenges -> ChallengesScreen(model)
                         Screen.NewChallenge -> NewChallengeScreen(model)
                         Screen.Badges -> BadgeScreen(model)
+                        Screen.Invite -> InviteScreen(model)
+                        Screen.ReadingRoom -> ReadingRoomScreen(model)
+                        is Screen.BuddyPage -> BuddyScreen(model, screen.id)
+                        Screen.NewBuddy -> NewBuddyScreen(model)
                         is Screen.PickCover -> CoverPickerScreen(model, screen)
                     }
                 }
@@ -169,22 +175,24 @@ private fun Tabs(model: AppModel) {
     // On Today the bar carries on the colour of the picture's ground.
     val theme = model.log.settings.picture.theme.takeIf { model.tab == Tab.TODAY }
     val onBar = when {
+        model.tab == Tab.TOGETHER -> Ink
         theme == null -> MaterialTheme.colorScheme.onSurface
         theme.isLowerDark -> Color.White
         else -> Ink
     }
-    val colors = if (theme == null) NavigationBarItemDefaults.colors() else NavigationBarItemDefaults.colors(
+    val colors = if (theme == null && model.tab != Tab.TOGETHER) NavigationBarItemDefaults.colors() else NavigationBarItemDefaults.colors(
         selectedIconColor = onBar, selectedTextColor = onBar, unselectedIconColor = onBar.copy(alpha = 0.8f),
-        unselectedTextColor = onBar.copy(alpha = 0.8f), indicatorColor = if (theme.isLowerDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.55f),
+        unselectedTextColor = onBar.copy(alpha = 0.8f), indicatorColor = if (theme?.isLowerDark == true) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.55f),
     )
-    NavigationBar(containerColor = theme?.let { rgb(it.lower) } ?: MaterialTheme.colorScheme.surfaceContainer) {
+    val together = model.tab == Tab.TOGETHER
+    NavigationBar(containerColor = theme?.let { rgb(it.lower) } ?: if (together) SunLow else MaterialTheme.colorScheme.surfaceContainer) {
         for (tab in Tab.entries) {
             val (title, icon) = when (tab) {
                 Tab.TODAY -> "Today" to Icons.AutoMirrored.Filled.MenuBook
                 Tab.GOALS -> "Goals" to Icons.Filled.TrackChanges
                 Tab.JOURNEY -> "Journey" to Icons.Filled.CalendarMonth
                 Tab.LIBRARY -> "Library" to Icons.AutoMirrored.Filled.LibraryBooks
-                Tab.SEARCH -> "Search" to Icons.Filled.Search
+                Tab.TOGETHER -> "Together" to Icons.Filled.People
             }
             NavigationBarItem(
                 selected = model.tab == tab, onClick = { model.tab = tab },
