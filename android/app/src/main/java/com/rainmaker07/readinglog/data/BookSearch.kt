@@ -14,7 +14,7 @@ import java.io.IOException
 class BookSearch(
     private val pause: Long = 400,
     private val listen: (suspend (String) -> List<FoundBook>)? = null,
-    private val find: suspend (String) -> List<FoundBook> = OpenLibrary::search,
+    private val find: suspend (String) -> List<FoundBook> = { Catalogue.search(it) },
 ) {
     enum class Phase { IDLE, LOADING, DONE, FAILED }
 

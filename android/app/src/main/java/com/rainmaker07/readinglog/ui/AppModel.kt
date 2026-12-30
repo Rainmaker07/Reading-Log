@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
+import com.rainmaker07.readinglog.data.Catalogue
 import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.data.Database
 import com.rainmaker07.readinglog.data.OpenLibrary
@@ -137,8 +138,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fill(book: Book) {
-        var found = book.isbn?.let { OpenLibrary.search("isbn:$it") }.orEmpty()
-        if (found.isEmpty()) found = OpenLibrary.search("${book.title} ${book.author}")
+        var found = book.isbn?.let { Catalogue.search("isbn:$it") }.orEmpty()
+        if (found.isEmpty()) found = Catalogue.search("${book.title} ${book.author}")
         // The recording of an audiobook, only if the title agrees.
         val recording = if (book.isAudio) Audible.search("${book.title} ${book.author}")
             .firstOrNull { it.title.substringBefore(':').equals(book.title.substringBefore(':'), ignoreCase = true) } else null
