@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The room's name comes from the invite code, so only people who have the code can find it.
+    // What is in "sealed" is encrypted with the code. Each person can only write their own entry.
+    match /rooms/{room}/members/{member} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == member
+        && request.resource.data.keys().hasOnly(['sealed', 'push', 'platform']);
+      allow delete: if request.auth != null && request.auth.uid == member;
+    }
+  }
+}
