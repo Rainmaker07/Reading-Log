@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
@@ -44,10 +45,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.rgb
+import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
 import com.rainmaker07.readinglog.data.Covers
+import com.rainmaker07.readinglog.data.OpenLibrary
 import com.rainmaker07.readinglog.model.BookDraft
 import com.rainmaker07.readinglog.model.FoundBook
+import com.rainmaker07.readinglog.model.hoursMinutes
+import com.rainmaker07.readinglog.model.of
 
 @Composable
 fun SearchScreen(model: AppModel) {
@@ -62,7 +67,7 @@ fun SearchScreen(model: AppModel) {
 fun AddBookScreen(model: AppModel) {
     val theme = model.log.settings.picture.theme
     Sheet("Add a book", model::back, rgb(theme.backdrop), theme.onLower) {
-        Column(Modifier.padding(horizontal = 16.dp)) { SearchPane(model, remember { BookSearch() }, theme.panel, theme.onLower) }
+        Column(Modifier.padding(horizontal = 16.dp)) { SearchPane(model, remember { BookSearch(listen = Audible::search) }, theme.panel, theme.onLower) }
     }
 }
 
@@ -95,7 +100,7 @@ private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPane
         if (text.isEmpty()) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TypeItIn(panel, onPanel) { type("") }
-                Text("Book details come from Open Library.", Modifier.padding(horizontal = 16.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
+                Text("Book details come from Open Library and Audible.", Modifier.padding(horizontal = 16.dp), color = quiet, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (mine.isNotEmpty()) item { Text("Your library", color = quiet, style = MaterialTheme.typography.titleSmall) }
@@ -104,11 +109,11 @@ private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPane
                 CoverView(book, model.covers, 40.dp)
             }
         }
-        if (search.results.isNotEmpty()) item { Text("Add a book", color = quiet, style = MaterialTheme.typography.titleSmall) }
-        items(search.results, { it.id }) { found ->
-            val about = listOfNotNull(found.author.ifEmpty { null }, found.year?.toString()).joinToString(", ")
-            Line(found.title, about, panel, onPanel, { model.open(Screen.EditBook(BookDraft.of(found), null)) }) { FoundCover(found, model.covers, panel) }
-        }
+        val heard = search.audiobooks.take(4)
+        if (heard.isNotEmpty()) item("heard") { Text("Audiobooks", color = quiet, style = MaterialTheme.typography.titleSmall) }
+        items(heard, { it.id }) { Result(model, it, panel, onPanel) }
+        if (search.results.isNotEmpty()) item("books") { Text("Books", color = quiet, style = MaterialTheme.typography.titleSmall) }
+        items(search.results, { it.id }) { Result(model, it, panel, onPanel) }
         when (search.phase) {
             BookSearch.Phase.LOADING -> item { Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = onPanel) } }
             BookSearch.Phase.FAILED -> item {
@@ -117,7 +122,7 @@ private fun SearchPane(model: AppModel, search: BookSearch, panel: Color, onPane
                     TypeItIn(panel, onPanel) { type(text.trim()) }
                 }
             }
-            BookSearch.Phase.DONE -> if (search.results.isEmpty()) item {
+            BookSearch.Phase.DONE -> if (search.results.isEmpty() && search.audiobooks.isEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("No books found for “${text.trim()}”", Modifier.padding(8.dp), color = quiet)
                     TypeItIn(panel, onPanel) { type(text.trim()) }
@@ -151,10 +156,30 @@ private fun Line(title: String, about: String, panel: Color, onPanel: Color, onC
     }
 }
 
+/** A found book, with its cover large enough to tell editions apart. */
+@Composable
+private fun Result(model: AppModel, found: FoundBook, panel: Color, onPanel: Color) {
+    val length = if (found.isAudio) (found.audioMinutes * 60).hoursMinutes else if (found.pages > 0) found.pages.of("page") else null
+    val about = listOfNotNull(length, found.source).joinToString(" · ")
+    Surface({ model.open(Screen.EditBook(BookDraft.of(found), null)) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = panel, contentColor = onPanel) {
+        Row(Modifier.padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            FoundCover(found, model.covers, panel)
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                Text(found.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (found.author.isNotEmpty()) Text(found.author, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(about, color = onPanel.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Filled.AddCircle, null)
+        }
+    }
+}
+
 @Composable
 private fun FoundCover(found: FoundBook, covers: Covers, panel: Color) {
-    val image by produceState<Bitmap?>(null, found.coverId) { value = found.coverId?.let { covers.found(it, 120) } }
-    Box(Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(3.dp)).background(panel)) {
+    val address = found.coverUrl ?: found.coverId?.let { OpenLibrary.coverUrl(it, isLarge = false) }
+    val image by produceState<Bitmap?>(null, address) { value = address?.let { covers.found(it, 200) } }
+    val height = if (found.isAudio) 68.dp else 102.dp
+    Box(Modifier.size(68.dp, height).clip(RoundedCornerShape(10.dp)).background(panel)) {
         image?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
     }
 }

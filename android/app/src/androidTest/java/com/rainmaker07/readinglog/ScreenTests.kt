@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -114,6 +115,24 @@ class ScreenTests {
         waitForTotal("37")
         screen.onNodeWithTag("currentBook").performClick()
         snap("13-log-audiobook")
+    }
+
+    @Test fun streakChallengesAndBadges() = withApp {
+        screen.onNodeWithContentDescription("day streak", substring = true).performClick()
+        snap("14-streak")
+        tap("Close")
+        screen.onNodeWithText("Goals").performClick()
+        screen.onNodeWithText("Challenges and badges").performScrollTo()
+        snap("15-goals-challenges")
+        screen.onNodeWithText("Challenges and badges").performClick()
+        snap("16-challenges")
+        screen.onNodeWithText("Badge shelf").performScrollTo().performClick()
+        snap("17-badges")
+        // The screens underneath are hidden from the test, so this is the top one's.
+        tap("Close")
+        screen.onNodeWithText("Make your own").performScrollTo().performClick()
+        screen.onNodeWithText("Genre").performClick()
+        snap("18-new-genre-challenge")
     }
 
     @Test fun otherPictures() {

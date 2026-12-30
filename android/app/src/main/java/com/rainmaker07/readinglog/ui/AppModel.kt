@@ -9,13 +9,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
 import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.data.Database
 import com.rainmaker07.readinglog.data.OpenLibrary
+import com.rainmaker07.readinglog.data.Web
 import com.rainmaker07.readinglog.model.Book
+import com.rainmaker07.readinglog.model.BookFormat
 import com.rainmaker07.readinglog.model.BookDraft
 import com.rainmaker07.readinglog.model.Entry
+import com.rainmaker07.readinglog.model.FoundBook
 import com.rainmaker07.readinglog.model.Log
 import com.rainmaker07.readinglog.model.ReadingSettings
 import com.rainmaker07.readinglog.model.Session
@@ -41,13 +45,18 @@ sealed interface Screen {
     data object AddBook : Screen
     data class EditBook(val draft: BookDraft, val bookId: String?) : Screen
     data object EditGoals : Screen
+    data object Streak : Screen
+    data object Challenges : Screen
+    data object NewChallenge : Screen
+    data object Badges : Screen
+    data class PickCover(val title: String, val author: String, val onPick: (ByteArray) -> Unit) : Screen
     data class DayDetail(val day: LocalDate) : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private var database: Database? = Database(app)
     val covers = Covers(app)
-    val search = BookSearch()
+    val search = BookSearch(listen = Audible::search)
 
     var log by mutableStateOf(Log())
         private set
@@ -154,6 +163,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun startSession(book: Book): Boolean =
         session != null || change(nextSession = Session.start(book, System.currentTimeMillis()))
 
+    /** For the Quick Settings tiles: starts the timer on a book you are listening to or reading. */
+    fun quickStart(isAudio: Boolean) {
+        val format = if (isAudio) BookFormat.AUDIO else BookFormat.PRINT
+        val book = log.currentBook?.takeIf { it.format == format } ?: log.reading.firstOrNull { it.format == format }
+        if (session == null && (book == null || !startSession(book))) return
+        screens.clear()
+        open(Screen.Reading)
+    }
+
     fun toggleSession() {
         change(nextSession = session?.toggled(System.currentTimeMillis()))
     }
@@ -169,10 +187,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun save(draft: BookDraft, bookId: String?, cover: ByteArray?): Boolean {
         val (next, book) = log.saving(draft, bookId)
         if (!change(next)) return false
-        val coverId = draft.found?.coverId
-        if (cover != null || bookId == null && coverId != null) viewModelScope.launch {
+        val found = draft.found
+        if (cover != null || bookId == null && found?.hasCover == true) viewModelScope.launch {
             // Saved before the cover arrived, so let it follow.
-            val data = cover ?: coverId?.let { OpenLibrary.cover(it, isLarge = true) } ?: return@launch
+            val data = cover ?: found?.largeCover() ?: return@launch
             if (Covers.decode(data, 100) == null) return@launch
             val name = covers.save(data) ?: return@launch
             // The book may have changed or gone in the meantime.
@@ -183,3 +201,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 }
+
+/** The full-size picture of a found book's cover. */
+suspend fun FoundBook.largeCover(): ByteArray? = coverId?.let { OpenLibrary.cover(it, isLarge = true) } ?: coverUrl?.let { Web.picture(it) }

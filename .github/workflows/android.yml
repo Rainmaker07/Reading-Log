@@ -55,6 +55,7 @@ jobs:
         env:
           KEY: ${{ secrets.ANDROID_KEY }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_BOOKS_KEY: ${{ secrets.GOOGLE_BOOKS_KEY }}
         run: |
           if [ -n "$KEY" ]; then
             echo "$KEY" | base64 -d > "$RUNNER_TEMP/readinglog.jks"

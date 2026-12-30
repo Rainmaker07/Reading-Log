@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalIconButton
@@ -56,7 +55,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
@@ -229,37 +227,27 @@ fun CoverView(book: Book, covers: Covers, width: Dp) {
     CoverView(book.title, book.author, book.color, image, width, book.isAudio)
 }
 
+/** A flat cover with rounded corners. Audiobook artwork is square and is shown whole. */
 @Composable
 fun CoverView(title: String, author: String, color: CoverColor, image: Bitmap?, width: Dp, isAudio: Boolean = false) {
     // Sized with the cover rather than the phone's text setting, as it is part of the picture.
     val unit = with(LocalDensity.current) { width.toSp() }
-    val shape = RoundedCornerShape(maxOf(3.dp, width * 0.045f))
-    Box(Modifier.size(width, width * 1.5f).shadow(4.dp, shape).clip(shape).background(color.color).clearAndSetSemantics {}) {
+    val shape = RoundedCornerShape(width * 0.12f)
+    val isSquare = if (image != null) image.height < image.width * 1.2f else isAudio
+    Box(Modifier.size(width, if (isSquare) width else width * 1.5f).shadow(5.dp, shape).clip(shape).background(color.color).clearAndSetSemantics {}) {
         if (image != null) {
             Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Column(Modifier.fillMaxSize().padding(start = width * 0.14f, top = width * 0.1f, end = width * 0.1f, bottom = width * 0.1f)) {
+            Column(Modifier.fillMaxSize().padding(width * 0.11f)) {
                 Text(
-                    title, Modifier.weight(1f), color = color.onColor, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontSize = unit * 0.13f, lineHeight = unit * 0.155f, fontWeight = FontWeight.Bold),
+                    title, Modifier.weight(1f), color = color.onColor, maxLines = if (isSquare) 3 else 4, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontSize = unit * 0.135f, lineHeight = unit * 0.16f, fontWeight = FontWeight.Bold),
                 )
                 Text(
-                    author, Modifier.padding(end = if (isAudio) width * 0.2f else 0.dp), color = color.onColor, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    author, color = color.onColor, maxLines = if (isSquare) 1 else 2, overflow = TextOverflow.Ellipsis,
                     style = TextStyle(fontSize = unit * 0.095f, lineHeight = unit * 0.115f),
                 )
             }
-        }
-        Box(
-            Modifier.width(width * 0.09f).fillMaxHeight().background(
-                Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.22f), Color.White.copy(alpha = 0.18f), Color.Transparent)),
-            ),
-        )
-        if (isAudio) {
-            Icon(
-                Icons.Filled.Headphones, null, tint = Color.White,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(width * 0.04f)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape).padding(width * 0.05f).size(maxOf(9.dp, width * 0.15f)),
-            )
         }
     }
 }

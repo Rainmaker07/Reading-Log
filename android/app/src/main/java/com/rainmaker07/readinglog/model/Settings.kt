@@ -26,6 +26,7 @@ data class ReadingSettings(
     val currentBookId: String? = null,
     /** Whether listening fills a page goal. */
     val countListening: Boolean = true,
+    val challenges: List<Challenge> = emptyList(),
 ) {
     val dailyGoal: Int get() = if (unit == GoalUnit.PAGES) pagesGoal else minutesGoal
 
@@ -46,6 +47,7 @@ data class ReadingSettings(
         .put("unlocked", JSONArray(unlocked.map { it.key }))
         .put("currentBookId", currentBookId)
         .put("countListening", countListening)
+        .put("challenges", JSONArray(challenges.map { it.toJson() }))
         .toString()
 
     companion object {
@@ -73,6 +75,21 @@ data class ReadingSettings(
                 unlocked = json.strings("unlocked").mapNotNull { Picture.of(it) }.toSet(),
                 currentBookId = if (json.isNull("currentBookId")) null else json.optString("currentBookId"),
                 countListening = json.optBoolean("countListening", usual.countListening),
+                challenges = json.optJSONArray("challenges")?.let { all -> List(all.length()) { challenge(all.optJSONObject(it)) }.filterNotNull() }.orEmpty(),
+            )
+        }
+
+        private fun Challenge.toJson() = JSONObject()
+            .put("id", id).put("name", name).put("kind", kind.name).put("amount", amount).put("genre", genre?.name)
+            .put("from", from.toString()).put("to", to.toString())
+
+        private fun challenge(json: JSONObject?): Challenge? {
+            if (json == null) return null
+            fun day(key: String) = runCatching { LocalDate.parse(json.optString(key)) }.getOrNull()
+            return Challenge(
+                name = json.optString("name"), kind = Challenge.Kind.entries.firstOrNull { it.name == json.optString("kind") } ?: return null,
+                amount = json.optInt("amount"), genre = Genre.named(json.optString("genre")),
+                from = day("from") ?: return null, to = day("to") ?: return null, id = json.optString("id"),
             )
         }
 

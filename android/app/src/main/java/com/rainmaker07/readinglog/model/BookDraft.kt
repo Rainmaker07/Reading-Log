@@ -4,8 +4,24 @@ import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.min
 
-/** A book found in Open Library. */
-data class FoundBook(val id: String, val title: String, val author: String, val pages: Int, val year: Int? = null, val coverId: Long? = null)
+/** A book found in one of the catalogues. */
+data class FoundBook(
+    val id: String,
+    val title: String,
+    val author: String,
+    val pages: Int,
+    val year: Int? = null,
+    /** An Open Library cover. */
+    val coverId: Long? = null,
+    /** A cover kept anywhere else. */
+    val coverUrl: String? = null,
+    val audioMinutes: Int = 0,
+    val genre: Genre? = null,
+    val source: String = "Open Library",
+) {
+    val isAudio: Boolean get() = audioMinutes > 0
+    val hasCover: Boolean get() = coverId != null || coverUrl != null
+}
 
 /** What is typed into the book form. Empty number fields are null. */
 data class BookDraft(
@@ -24,6 +40,7 @@ data class BookDraft(
     val hasTarget: Boolean = false,
     val target: LocalDate = LocalDate.now().plusDays(30),
     val found: FoundBook? = null,
+    val genre: Genre? = null,
 ) {
     // Typed numbers are kept to a sensible size, since huge ones would overflow.
     val pageCount: Int get() = (totalPages ?: 0).coerceIn(0, 20_000)
@@ -46,8 +63,12 @@ data class BookDraft(
         private fun seconds(hours: Int?, minutes: Int?) =
             max(0, hours ?: 0).coerceAtMost(999) * 3600 + max(0, minutes ?: 0).coerceAtMost(999) * 60
 
-        fun of(found: FoundBook) =
-            BookDraft(title = found.title, author = found.author, totalPages = found.pages.takeIf { it > 0 }, found = found)
+        fun of(found: FoundBook) = BookDraft(
+            title = found.title, author = found.author, totalPages = found.pages.takeIf { it > 0 }, found = found, genre = found.genre,
+            format = if (found.isAudio) BookFormat.AUDIO else BookFormat.PRINT,
+            hours = if (found.isAudio) found.audioMinutes / 60 else null,
+            minutes = if (found.isAudio) found.audioMinutes % 60 else null,
+        )
 
         fun of(book: Book) = BookDraft(
             title = book.title,
@@ -64,6 +85,7 @@ data class BookDraft(
             status = book.status,
             hasTarget = book.targetDate != null,
             target = book.targetDate ?: LocalDate.now().plusDays(30),
+            genre = book.genre,
         )
     }
 }
@@ -82,6 +104,7 @@ fun Log.saving(draft: BookDraft, bookId: String?, cover: String? = null, now: Lo
         speed = draft.speed,
         status = draft.status,
         cover = cover ?: start.cover,
+        genre = draft.genre,
     )
     book = when (draft.status) {
         BookStatus.FINISHED -> book.copy(

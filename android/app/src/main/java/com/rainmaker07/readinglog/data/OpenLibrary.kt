@@ -1,12 +1,8 @@
 package com.rainmaker07.readinglog.data
 
 import com.rainmaker07.readinglog.model.FoundBook
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.rainmaker07.readinglog.model.Genre
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 
 /** Book details from Open Library, a free catalogue that needs no account. */
@@ -25,8 +21,8 @@ object OpenLibrary {
 
     suspend fun search(text: String): List<FoundBook> {
         val query = URLEncoder.encode(text, "UTF-8")
-        val fields = "key,title,author_name,number_of_pages_median,first_publish_year,cover_i"
-        return decode(get("https://openlibrary.org/search.json?q=$query&limit=20&fields=$fields").decodeToString())
+        val fields = "key,title,author_name,number_of_pages_median,first_publish_year,cover_i,subject"
+        return decode(Web.get("https://openlibrary.org/search.json?q=$query&limit=20&fields=$fields").decodeToString())
     }
 
     fun decode(text: String): List<FoundBook> {
@@ -40,27 +36,27 @@ object OpenLibrary {
                 pages = doc.optInt("number_of_pages_median"),
                 year = if (doc.has("first_publish_year")) doc.optInt("first_publish_year") else null,
                 coverId = if (doc.has("cover_i")) doc.optLong("cover_i") else null,
+                genre = Genre.guess(doc.optJSONArray("subject")?.let { all -> List(all.length()) { all.optString(it) } }.orEmpty()),
             )
         }.distinctBy { it.id }
     }
 
     /** The cover's image file, or null if there is none or it can't be reached. */
-    suspend fun cover(id: Long, isLarge: Boolean): ByteArray? = try {
-        get("https://covers.openlibrary.org/b/id/$id-${if (isLarge) "L" else "M"}.jpg")
-    } catch (e: IOException) {
-        null
+    suspend fun cover(id: Long, isLarge: Boolean): ByteArray? = Web.picture(coverUrl(id, isLarge))
+
+    fun coverUrl(id: Long, isLarge: Boolean) = "https://covers.openlibrary.org/b/id/$id-${if (isLarge) "L" else "M"}.jpg"
+
+    /** Covers of a book's editions, as their numbers. */
+    suspend fun editionCovers(title: String, author: String): List<Long> {
+        val query = "title=" + URLEncoder.encode(title, "UTF-8") + "&author=" + URLEncoder.encode(author, "UTF-8")
+        val docs = JSONObject(Web.get("https://openlibrary.org/search.json?$query&limit=1&fields=key").decodeToString()).getJSONArray("docs")
+        val work = docs.optJSONObject(0)?.optString("key")?.takeIf { it.startsWith("/works/") } ?: return emptyList()
+        return decodeEditions(Web.get("https://openlibrary.org$work/editions.json?limit=40").decodeToString())
     }
 
-    private suspend fun get(address: String): ByteArray = withContext(Dispatchers.IO) {
-        val connection = URL(address).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("User-Agent", "ReadingLog")
-            if (connection.responseCode != 200) throw IOException("Open Library answered ${connection.responseCode}")
-            connection.inputStream.use { it.readBytes() }
-        } finally {
-            connection.disconnect()
-        }
+    fun decodeEditions(text: String): List<Long> {
+        val entries = JSONObject(text).getJSONArray("entries")
+        return List(entries.length()) { entries.getJSONObject(it).optJSONArray("covers")?.optLong(0) ?: 0 }
+            .filter { it > 0 }.distinct().take(12)
     }
 }

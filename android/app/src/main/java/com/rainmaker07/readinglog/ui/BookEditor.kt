@@ -42,10 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.color
 import com.rainmaker07.readinglog.art.onColor
 import com.rainmaker07.readinglog.data.Covers
-import com.rainmaker07.readinglog.data.OpenLibrary
 import com.rainmaker07.readinglog.model.BookFormat
 import com.rainmaker07.readinglog.model.BookStatus
 import com.rainmaker07.readinglog.model.CoverColor
+import com.rainmaker07.readinglog.model.Genre
 import com.rainmaker07.readinglog.model.short
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +63,8 @@ fun BookEditor(model: AppModel, screen: Screen.EditBook) {
 
     val savedImage by produceState<Bitmap?>(null, book?.cover) { value = book?.cover?.let { model.covers.saved(it, 360) } }
     LaunchedEffect(Unit) {
-        val data = draft.found?.coverId?.let { OpenLibrary.cover(it, isLarge = true) } ?: return@LaunchedEffect
+        // A cover picked by hand in the meantime is kept.
+        val data = draft.found?.largeCover()?.takeIf { cover == null } ?: return@LaunchedEffect
         val found = withContext(Dispatchers.Default) { Covers.decode(data, 360)?.let { it to Covers.color(it) } } ?: return@LaunchedEffect
         cover = data
         image = found.first
@@ -85,7 +86,14 @@ fun BookEditor(model: AppModel, screen: Screen.EditBook) {
             Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CoverView(draft.title, draft.author, draft.color, image ?: savedImage, 120.dp)
+            CoverView(draft.title, draft.author, draft.color, image ?: savedImage, 120.dp, draft.format == BookFormat.AUDIO)
+            TextButton({
+                model.open(Screen.PickCover(draft.title, draft.author) { data ->
+                    cover = data
+                    image = Covers.decode(data, 360)
+                    if (!hasPickedColor) image?.let { draft = draft.copy(color = Covers.color(it)) }
+                })
+            }, enabled = draft.title.isNotBlank()) { Text("Change cover") }
             Card {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Field("Title", draft.title) { draft = draft.copy(title = it) }
@@ -97,6 +105,7 @@ fun BookEditor(model: AppModel, screen: Screen.EditBook) {
                     } else {
                         NumberField("Pages", draft.totalPages, Modifier.fillMaxWidth()) { draft = draft.copy(totalPages = it) }
                     }
+                    GenreRow(draft.genre) { draft = draft.copy(genre = it) }
                 }
             }
             Card {
@@ -171,6 +180,21 @@ private fun SpeedRow(speed: Double, onPick: (Double) -> Unit) {
             TextButton({ isOpen = true }) { Text("${speed.short}×") }
             DropdownMenu(isOpen, { isOpen = false }) {
                 for (option in SPEEDS) DropdownMenuItem({ Text("${option.short}×") }, { isOpen = false; onPick(option) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreRow(genre: Genre?, onPick: (Genre?) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Genre", Modifier.weight(1f))
+        Box {
+            TextButton({ isOpen = true }) { Text(genre?.title ?: "None") }
+            DropdownMenu(isOpen, { isOpen = false }) {
+                DropdownMenuItem({ Text("None") }, { isOpen = false; onPick(null) })
+                for (option in Genre.entries) DropdownMenuItem({ Text(option.title) }, { isOpen = false; onPick(option) })
             }
         }
     }

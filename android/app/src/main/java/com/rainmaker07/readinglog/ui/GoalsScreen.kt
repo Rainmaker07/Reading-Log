@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.Detail
+import com.rainmaker07.readinglog.art.IconArt
 import com.rainmaker07.readinglog.art.Ink
 import com.rainmaker07.readinglog.art.Kind
 import com.rainmaker07.readinglog.art.Outline
@@ -53,6 +54,7 @@ import com.rainmaker07.readinglog.model.BookDraft
 import com.rainmaker07.readinglog.model.BookStatus
 import com.rainmaker07.readinglog.model.GoalUnit
 import com.rainmaker07.readinglog.model.Stats
+import com.rainmaker07.readinglog.model.bookInfos
 import com.rainmaker07.readinglog.model.finishedIn
 import com.rainmaker07.readinglog.model.of
 import java.time.DayOfWeek
@@ -78,6 +80,7 @@ fun GoalsScreen(model: AppModel) {
             TargetCard(book, book.targetDate, model.today) { model.open(Screen.EditBook(BookDraft.of(book), book.id)) }
         }
         DailyCard(model)
+        ChallengesCard(model)
     }
 }
 
@@ -156,6 +159,25 @@ private fun DailyCard(model: AppModel) {
                 Modifier.size(90.dp, 96.dp).clip(RoundedCornerShape(if (settings.picture.kind == Kind.SCENE) 14.dp else 0.dp)),
                 detail = Detail.GLASSES, base = MaterialTheme.colorScheme.surfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun ChallengesCard(model: AppModel) {
+    val infos = model.log.bookInfos(model.zone)
+    val open = model.log.settings.challenges.map { it to it.progress(model.stats, infos) }.filter { it.first.isOpen(it.second, model.today) }
+    Card(onClick = { model.open(Screen.Challenges) }) {
+        Text("Challenges and badges", style = MaterialTheme.typography.titleMedium)
+        if (open.isEmpty()) Text("Start a short goal and watch its picture fill.", color = quiet)
+        for ((challenge, progress) in open.take(3)) {
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                IconArt(challenge.picture, Modifier.size(44.dp), progress.fraction, challenge.color.color)
+                Column {
+                    Text(challenge.name, style = MaterialTheme.typography.titleSmall)
+                    Text(challenge.count(progress), color = quiet, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }

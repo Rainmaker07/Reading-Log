@@ -74,6 +74,7 @@ data class Book(
     val speed: Double = 1.0,
     /** Name of the cover's image file. */
     val cover: String? = null,
+    val genre: Genre? = null,
 ) {
     val isAudio: Boolean get() = format == BookFormat.AUDIO
     val progress: Double

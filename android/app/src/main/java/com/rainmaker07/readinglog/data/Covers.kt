@@ -40,7 +40,7 @@ class Covers(context: Context) {
     suspend fun saved(name: String, width: Int): Bitmap? = load("$name@$width", width) { File(folder, name).takeIf { it.exists() }?.readBytes() }
 
     /** A small cover for a search result. */
-    suspend fun found(id: Long, width: Int): Bitmap? = load("found$id", width) { OpenLibrary.cover(id, isLarge = false) }
+    suspend fun found(address: String, width: Int): Bitmap? = load("$address@$width", width) { Web.picture(address) }
 
     private suspend fun load(key: String, width: Int, read: suspend () -> ByteArray?): Bitmap? =
         cache.get(key) ?: withContext(Dispatchers.IO) {

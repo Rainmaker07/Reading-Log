@@ -1,5 +1,6 @@
 package com.rainmaker07.readinglog.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -54,12 +55,27 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Test builds can open with sample data: the extra names a picture.
         if (BuildConfig.DEBUG) intent.getStringExtra("sample")?.let { model.showSample(SampleLog.make(it, intent.getBooleanExtra("audio", false))) }
+        // Only on a fresh start, or coming back to the app would start the timer again.
+        if (savedInstanceState == null) start(intent)
         setContent {
             ReadingLogTheme {
                 val hasDarkIcons = hasDarkStatusIcons(model)
                 SideEffect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = hasDarkIcons }
                 Root(model)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        start(intent)
+    }
+
+    /** The Quick Settings tiles open the app with what to start. */
+    private fun start(intent: Intent) {
+        when (intent.getStringExtra("start")) {
+            "read" -> model.quickStart(isAudio = false)
+            "listen" -> model.quickStart(isAudio = true)
         }
     }
 
@@ -121,6 +137,11 @@ private fun Root(model: AppModel) {
                         is Screen.EditBook -> BookEditor(model, screen)
                         Screen.EditGoals -> GoalEditor(model)
                         is Screen.DayDetail -> DayScreen(model, screen.day)
+                        Screen.Streak -> StreakScreen(model)
+                        Screen.Challenges -> ChallengesScreen(model)
+                        Screen.NewChallenge -> NewChallengeScreen(model)
+                        Screen.Badges -> BadgeScreen(model)
+                        is Screen.PickCover -> CoverPickerScreen(model, screen)
                     }
                 }
             }

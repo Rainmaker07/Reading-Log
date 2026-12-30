@@ -33,10 +33,20 @@ data class EntryInfo(
 /** One book's share of a day. `top` is where its top edge sits, from 0 to 1. */
 data class FillLayer(val id: String, val color: CoverColor, val top: Double)
 
+data class Streak(
+    val current: Int = 0,
+    val longest: Int = 0,
+    /** Missed days that a saver covered. */
+    val saved: Set<LocalDate> = emptySet(),
+    val savers: Int = 0,
+    /** Days beaten towards the next saver. */
+    val progress: Int = 0,
+)
+
 /** Pure calculations, the same as in the iPhone app's Stats.swift. */
 class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
     private val byDay: Map<LocalDate, List<EntryInfo>> = entries.sortedBy { it.time }.groupBy { it.day }
-    private val readDays: Set<LocalDate> = byDay.filterValues { day -> day.any { it.pages > 0 || it.seconds > 0 } }.keys
+    val readDays: Set<LocalDate> = byDay.filterValues { day -> day.any { it.pages > 0 || it.seconds > 0 } }.keys
 
     fun entries(day: LocalDate): List<EntryInfo> = byDay[day].orEmpty()
 
@@ -59,30 +69,52 @@ class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
         }
     }
 
-    private fun isRestDay(day: LocalDate) = day.dayOfWeek in settings.restWeekdays || day in settings.restDays
+    fun isFull(day: LocalDate): Boolean = total(day) >= settings.dailyGoal
 
-    /** Days read in a row. Planned rest days neither count nor break it, and today only counts once you have read. */
-    fun streak(today: LocalDate): Int {
-        val first = readDays.minOrNull() ?: return 0
-        var day = if (today in readDays) today else today.minusDays(1)
+    fun isRestDay(day: LocalDate) = day.dayOfWeek in settings.restWeekdays || day in settings.restDays
+
+    /** Days read in a row. Planned rest days neither count nor break it, today only counts once you have read, and a saver covers a missed day. */
+    fun streakRun(today: LocalDate): Streak {
+        var day = readDays.minOrNull() ?: return Streak()
+        var current = 0
+        var longest = 0
+        val saved = HashSet<LocalDate>()
+        var savers = 0
+        var progress = 0
+        while (day <= today) {
+            if (day in readDays) {
+                longest = max(longest, ++current)
+                if (total(day) > settings.dailyGoal && ++progress == DAYS_TO_SAVER) {
+                    progress = 0
+                    savers = min(MAX_SAVERS, savers + 1)
+                }
+            } else if (day < today && !isRestDay(day) && current > 0) {
+                // Savers are only spent if they can cover the whole gap.
+                if (missedDays(day, today) <= savers) {
+                    savers--
+                    saved.add(day)
+                } else {
+                    current = 0
+                }
+            }
+            day = day.plusDays(1)
+        }
+        return Streak(current, longest, saved, savers, progress)
+    }
+
+    private fun missedDays(from: LocalDate, until: LocalDate): Int {
+        var day = from
         var count = 0
-        while (day >= first) {
-            if (day in readDays) count++ else if (!isRestDay(day)) break
-            day = day.minusDays(1)
+        while (day < until && day !in readDays && count <= MAX_SAVERS) {
+            if (!isRestDay(day)) count++
+            day = day.plusDays(1)
         }
         return count
     }
 
-    fun longestStreak(today: LocalDate): Int {
-        var day = readDays.minOrNull() ?: return 0
-        var best = 0
-        var run = 0
-        while (day <= today) {
-            if (day in readDays) best = max(best, ++run) else if (!isRestDay(day)) run = 0
-            day = day.plusDays(1)
-        }
-        return best
-    }
+    fun streak(today: LocalDate): Int = streakRun(today).current
+
+    fun longestStreak(today: LocalDate): Int = streakRun(today).longest
 
     fun fullDays(): Int = byDay.keys.count { total(it) >= settings.dailyGoal }
 
@@ -101,6 +133,9 @@ class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
     }
 
     companion object {
+        const val DAYS_TO_SAVER = 3
+        const val MAX_SAVERS = 2
+
         fun perDay(left: Int, until: LocalDate, today: LocalDate): Int {
             val days = ChronoUnit.DAYS.between(today, until) + 1
             return ceil(left.toDouble() / max(1, days)).toInt()

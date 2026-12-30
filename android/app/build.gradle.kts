@@ -20,6 +20,8 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Only for extra covers from Google Books. Empty in builds without the key.
+        buildConfigField("String", "GOOGLE_BOOKS_KEY", "\"${System.getenv("GOOGLE_BOOKS_KEY").orEmpty()}\"")
     }
     signingConfigs {
         if (!keyFile.isNullOrEmpty()) create("release") {

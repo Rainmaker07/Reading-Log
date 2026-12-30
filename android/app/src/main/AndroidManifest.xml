@@ -22,5 +22,26 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Quick Settings buttons that start the timer. -->
+        <service
+            android:name=".ReadingTile"
+            android:exported="true"
+            android:icon="@drawable/ic_cat"
+            android:label="Start reading"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".ListeningTile"
+            android:exported="true"
+            android:icon="@drawable/ic_cat"
+            android:label="Start listening"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

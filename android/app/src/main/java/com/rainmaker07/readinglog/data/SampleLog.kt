@@ -4,8 +4,10 @@ import com.rainmaker07.readinglog.art.Picture
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.BookFormat
 import com.rainmaker07.readinglog.model.BookStatus
+import com.rainmaker07.readinglog.model.Challenge
 import com.rainmaker07.readinglog.model.CoverColor
 import com.rainmaker07.readinglog.model.Entry
+import com.rainmaker07.readinglog.model.Genre
 import com.rainmaker07.readinglog.model.Log
 import com.rainmaker07.readinglog.model.ReadingSettings
 import java.time.LocalDate
@@ -23,8 +25,8 @@ object SampleLog {
             if (daysAgo == 0) maxOf(midnight + minute, now - (60 - minute) * 1000L)
             else today.minusDays(daysAgo.toLong()).atTime(LocalTime.of(20, minute)).atZone(zone).toInstant().toEpochMilli()
 
-        val main = Book("main", "Middlemarch", "George Eliot", 904, 392, CoverColor.TOMATO, targetDate = today.plusDays(20), addedAt = now)
-        val moon = Book("moon", "The Moonstone", "Wilkie Collins", 528, 375, CoverColor.TEAL, addedAt = now - 1_000_000)
+        val main = Book("main", "Middlemarch", "George Eliot", 904, 392, CoverColor.TOMATO, targetDate = today.plusDays(20), addedAt = now, genre = Genre.CLASSICS)
+        val moon = Book("moon", "The Moonstone", "Wilkie Collins", 528, 375, CoverColor.TEAL, addedAt = now - 1_000_000, genre = Genre.MYSTERY)
         val next = Book("next", "Persuasion", "Jane Austen", 249, color = CoverColor.BLUE, status = BookStatus.WANT_TO_READ)
         val audio = Book(
             "audio", "North and South", "Elizabeth Gaskell", color = CoverColor.PLUM, format = BookFormat.AUDIO,
@@ -51,7 +53,7 @@ object SampleLog {
             listOf(main, moon, next, audio) + finished, entries,
             ReadingSettings(
                 pagesGoal = 50, yearGoal = 24, picture = Picture.of(picture) ?: Picture.CAT, restDays = setOf(today.minusDays(3)),
-                currentBookId = if (isAudio) audio.id else main.id, unlocked = Picture.entries.toSet(),
+                currentBookId = if (isAudio) audio.id else main.id, unlocked = Picture.entries.toSet(), challenges = Challenge.presets(today),
             ),
         )
     }

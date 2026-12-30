@@ -120,7 +120,7 @@ private fun Header(model: AppModel) {
             Text("Today", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Ink)
             Text(model.today.text("EEEEdMMMM"), style = MaterialTheme.typography.bodyLarge, color = Ink)
         }
-        Surface(Modifier.semantics(mergeDescendants = true) { contentDescription = "$streak day streak" }, CircleShape, glass, Ink) {
+        Surface({ model.open(Screen.Streak) }, Modifier.semantics(mergeDescendants = true) { contentDescription = "$streak day streak" }, shape = CircleShape, color = glass, contentColor = Ink) {
             Row(Modifier.height(48.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 Icon(Icons.Filled.LocalFireDepartment, null, Modifier.size(20.dp))
                 Text("$streak", style = MaterialTheme.typography.titleMedium)

@@ -4,16 +4,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.rainmaker07.readinglog.model.FoundBook
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.json.JSONException
 import java.io.IOException
 
 /** Finds books as you type, and keeps what it found until the text changes. */
-class BookSearch(private val pause: Long = 400, private val find: suspend (String) -> List<FoundBook> = OpenLibrary::search) {
+class BookSearch(
+    private val pause: Long = 400,
+    private val listen: (suspend (String) -> List<FoundBook>)? = null,
+    private val find: suspend (String) -> List<FoundBook> = OpenLibrary::search,
+) {
     enum class Phase { IDLE, LOADING, DONE, FAILED }
 
     var text by mutableStateOf("")
     var results by mutableStateOf(emptyList<FoundBook>())
+        private set
+    var audiobooks by mutableStateOf(emptyList<FoundBook>())
         private set
     var phase by mutableStateOf(Phase.IDLE)
         private set
@@ -24,6 +32,7 @@ class BookSearch(private val pause: Long = 400, private val find: suspend (Strin
         val query = text.trim()
         if (query.length < 3) {
             results = emptyList()
+            audiobooks = emptyList()
             phase = Phase.IDLE
             return
         }
@@ -31,19 +40,35 @@ class BookSearch(private val pause: Long = 400, private val find: suspend (Strin
         if (query == searched && phase == Phase.DONE) return
         delay(pause)
         phase = Phase.LOADING
-        try {
-            results = find(OpenLibrary.isbn(query)?.let { "isbn:$it" } ?: query)
-            searched = query
-            phase = Phase.DONE
-        } catch (e: IOException) {
-            fail()
-        } catch (e: JSONException) {
-            fail()
+        val isbn = OpenLibrary.isbn(query)
+        // Audiobooks are searched for alongside. An ISBN means nothing to them, so they wait for the title.
+        coroutineScope {
+            val heard = if (isbn == null) async { quietly(query) } else null
+            val found = try {
+                find(isbn?.let { "isbn:$it" } ?: query)
+            } catch (e: IOException) {
+                null
+            } catch (e: JSONException) {
+                null
+            }
+            val book = found?.firstOrNull()
+            audiobooks = heard?.await() ?: if (book != null) quietly("${book.title} ${book.author}".trim()) else emptyList()
+            results = found.orEmpty()
+            if (found == null && audiobooks.isEmpty()) {
+                phase = Phase.FAILED
+            } else {
+                searched = query
+                phase = Phase.DONE
+            }
         }
     }
 
-    private fun fail() {
-        results = emptyList()
-        phase = Phase.FAILED
+    /** No audiobooks is a fine answer. */
+    private suspend fun quietly(query: String): List<FoundBook> = try {
+        listen?.invoke(query).orEmpty()
+    } catch (e: IOException) {
+        emptyList()
+    } catch (e: JSONException) {
+        emptyList()
     }
 }

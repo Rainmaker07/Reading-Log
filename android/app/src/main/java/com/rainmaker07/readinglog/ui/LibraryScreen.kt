@@ -2,6 +2,8 @@ package com.rainmaker07.readinglog.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,7 +72,8 @@ private fun Shelf(model: AppModel, title: String, books: List<Book>) {
                         .semantics(mergeDescendants = true) { contentDescription = "${book.title}, ${book.author}" },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CoverView(book, model.covers, 112.dp)
+                    // Square and tall covers stand on the same line.
+                    Box(Modifier.height(168.dp), Alignment.BottomCenter) { CoverView(book, model.covers, 112.dp) }
                     Text(
                         if (book.status == BookStatus.READING) "${(book.progress * 100).toInt()}%" else book.title,
                         Modifier.padding(bottom = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge,
