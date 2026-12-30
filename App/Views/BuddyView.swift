@@ -175,8 +175,8 @@ struct BuddyView: View {
         if mine.percent >= 0.995 {
             VStack(alignment: .leading, spacing: 8) {
                 Text("You finished").font(.headline)
-                ForEach([("You", mine.rating)] + readers.filter { $0.read.percent >= 0.995 }.map { ($0.person.name, $0.read.rating) }, id: \.0) { name, rating in
-                    Text("\(name): \(rating > 0 ? "\(rating.formatted()) ★" : "not rated yet")")
+                ForEach([("You", mine.rating)] + readers.filter { $0.read.percent >= 0.995 }.map { ($0.person.name, $0.read.rating) }, id: \.0) { entry in
+                    Text("\(entry.0): \(entry.1 > 0 ? "\(entry.1.formatted()) ★" : "not rated yet")")
                 }
                 Text("Rate it from the book's page in your Library.").font(.footnote)
             }
