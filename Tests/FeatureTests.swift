@@ -196,3 +196,25 @@ final class TogetherTests: XCTestCase {
         XCTAssertNil(less.companion)
     }
 }
+
+final class TogetherNewsTests: XCTestCase {
+    @MainActor
+    func testWhatAnOlderVersionSavedIsKept() throws {
+        let old = #"{"code":"abc","member":"m","name":"Sam","sharesPicture":false,"sharesStreak":true,"sharesBook":true,"sharesChallenges":true,"cheers":{},"friends":[]}"#
+        let saved = try JSONDecoder().decode(TogetherStore.Saved.self, from: Data(old.utf8))
+        XCTAssertEqual(saved.code, "abc")
+        XCTAssertEqual(saved.name, "Sam")
+        XCTAssertFalse(saved.sharesPicture)
+        XCTAssertTrue(saved.sharesFinished)
+    }
+
+    @MainActor
+    func testPairStreakNeedsBoth() {
+        let calendar = Calendar.current
+        let today = calendar.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 12))!
+        let days = (0..<4).map { Stats.dayKey(calendar.date(byAdding: .day, value: -$0, to: today)!, calendar) }
+        XCTAssertEqual(TogetherStore.pairStreak(days, days, today: today), 4)
+        XCTAssertEqual(TogetherStore.pairStreak(days, Array(days.dropFirst()), today: today), 3, "Today may still happen")
+        XCTAssertEqual(TogetherStore.pairStreak(days, [days[2]], today: today), 0)
+    }
+}

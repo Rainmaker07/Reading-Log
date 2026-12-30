@@ -1,12 +1,72 @@
 import SwiftUI
 import SwiftData
 
+/// The colours of Together, which stay bright whatever the phone's appearance, as Today's do.
+enum Pastel {
+    static let sunLow = Color(hex: 0xFFB82E)
+    static let lilac = Color(hex: 0xC9B8F0), lilacLow = Color(hex: 0xB5A0E6)
+    static let rose = Color(hex: 0xF9BFD0), roseLow = Color(hex: 0xF4A6BD)
+    static let soft = Color(hex: 0xF4EEE0)
+}
+
+extension View {
+    /// A bright ground with a curve, and dark text on it.
+    func pastel(_ ground: Color, _ low: Color) -> some View {
+        background {
+            ZStack(alignment: .bottom) {
+                ground
+                Ellipse().fill(low).frame(height: 620).padding(.horizontal, -90).offset(y: 120)
+            }
+            .ignoresSafeArea()
+        }
+        .environment(\.colorScheme, .light)
+        .toolbarColorScheme(.light, for: .navigationBar)
+        .tint(Color.ink)
+    }
+
+    func panel(padding: CGFloat = 16) -> some View {
+        self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white, in: .rect(cornerRadius: 24))
+    }
+}
+
+/// A round letter in someone's colour.
+struct Avatar: View {
+    var profile: Profile
+    var body: some View {
+        Text(profile.name.prefix(1).uppercased())
+            .font(.subheadline.weight(.heavy)).foregroundStyle((CoverColor(rawValue: profile.color ?? 0) ?? .tomato).text)
+            .frame(width: 34, height: 34)
+            .background((CoverColor(rawValue: profile.color ?? 0) ?? .tomato).color, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Someone's picture, filled with today's reading.
+struct Portrait: View {
+    var profile: Profile
+    var today: Date
+    var height: CGFloat
+    var book = false
+
+    var body: some View {
+        let isToday = profile.day == Stats.dayKey(today, .current)
+        let picture = profile.companion.flatMap(Companion.init(rawValue:)) ?? .cat
+        let layers = isToday ? (profile.layers ?? []).enumerated().map {
+            FillLayer(id: "\($0.offset)", color: CoverColor(rawValue: $0.element.color) ?? .tomato, top: $0.element.top)
+        } : []
+        CompanionView(companion: picture, layers: layers, detail: .glasses,
+                      book: book ? CoverColor(rawValue: profile.color ?? 0) : nil, base: Color(hex: 0xFFF6DD))
+            .frame(width: height * 0.9, height: height)
+            .clipShape(.rect(cornerRadius: picture.kind == .scene ? 16 : 0))
+    }
+}
+
 struct TogetherView: View {
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.stats) private var stats
     @Environment(\.today) private var today
     @Environment(\.scenePhase) private var scenePhase
-    @Query private var books: [Book]
     @State private var together = TogetherStore.shared
     @State private var name = ""
     @State private var pasted = ""
@@ -14,7 +74,9 @@ struct TogetherView: View {
     @State private var isBadCode = false
     @State private var showInvite = false
     @State private var showGoal = false
+    @State private var showNewBuddy = false
     @State private var goal = 500
+    @State private var isVisible = false
 
     var body: some View {
         NavigationStack {
@@ -22,17 +84,18 @@ struct TogetherView: View {
                 VStack(spacing: 14) {
                     if !TogetherStore.isAvailable {
                         ContentUnavailableView("Not switched on yet", systemImage: "icloud.slash",
-                                               description: Text("This build was made without iCloud. The steps to switch it on come with the app's notes."))
+                                               description: Text("This build was made without the sharing keys."))
                     } else if together.code == nil {
                         welcome
                     } else {
-                        group
+                        group(together.myProfile)
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
             }
             .refreshable { await together.refresh() }
-            .background(Color(.systemGroupedBackground))
+            .foregroundStyle(Color.ink)
+            .pastel(.sun, Pastel.sunLow)
             .navigationTitle("Together")
             .toolbar {
                 if together.code != nil {
@@ -40,6 +103,7 @@ struct TogetherView: View {
                 }
             }
             .sheet(isPresented: $showInvite) { InviteView().closesForSession() }
+            .sheet(isPresented: $showNewBuddy) { NewBuddyView().closesForSession() }
             .alert("Join a group", isPresented: $isJoining) {
                 TextField("Paste the invite code", text: $pasted)
                 Button("Join") { isBadCode = !together.join(pasted, name: cleanName) }
@@ -53,7 +117,15 @@ struct TogetherView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             }
-            .task(id: scenePhase) { if scenePhase == .active { await together.refresh() } }
+            // Looks again every so often while you are here.
+            .task(id: scenePhase == .active && isVisible) {
+                while scenePhase == .active, isVisible, !Task.isCancelled {
+                    await together.refresh()
+                    try? await Task.sleep(for: .seconds(20))
+                }
+            }
+            .onAppear { isVisible = true }
+            .onDisappear { isVisible = false }
             .onChange(of: together.pendingCode, initial: true) {
                 if let code = together.pendingCode { pasted = code }
             }
@@ -66,123 +138,111 @@ struct TogetherView: View {
     }
 
     private var welcome: some View {
-        Card {
-            VStack(spacing: 14) {
-                HStack(spacing: 6) {
-                    ForEach([CoverColor.tomato, .blue], id: \.self) { color in
-                        CompanionView(companion: settings.value.companion, layers: [FillLayer(id: "a", color: color, top: 0.6)],
-                                      detail: .glasses, base: Color(.systemGray5))
-                            .frame(width: 90, height: 96)
-                    }
+        VStack(spacing: 14) {
+            HStack(spacing: 6) {
+                ForEach([CoverColor.tomato, .blue], id: \.self) { color in
+                    CompanionView(companion: settings.value.companion, layers: [FillLayer(id: "a", color: color, top: 0.6)],
+                                  detail: .glasses, base: Color(hex: 0xFFF6DD))
+                        .frame(width: 90, height: 96)
                 }
-                Text("Read with your partner or friends").font(.title3.bold()).multilineTextAlignment(.center)
-                Text("Send them a private invite code. No account to make.")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                TextField("Your name", text: $name)
-                    .textFieldStyle(.roundedBorder).textContentType(.givenName)
-                if let code = together.pendingCode {
-                    Button("Join the group you were invited to") { isBadCode = !together.join(code, name: cleanName) }
-                        .buttonStyle(.glassProminent).controlSize(.large)
-                } else {
-                    Button("Start a group") { together.startGroup(name: cleanName); showInvite = true }
-                        .buttonStyle(.glassProminent).controlSize(.large)
-                }
-                Button("Join with a code") { isJoining = true }.buttonStyle(.glass)
             }
-            .frame(maxWidth: .infinity)
+            Text("Read with your partner or friends").font(.title3.bold()).multilineTextAlignment(.center)
+            Text("Send them a private invite code. No account to make.").font(.subheadline).multilineTextAlignment(.center)
+            TextField("Your name", text: $name)
+                .textFieldStyle(.roundedBorder).textContentType(.givenName)
+            if let code = together.pendingCode {
+                Button("Join the group you were invited to") { isBadCode = !together.join(code, name: cleanName) }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+            } else {
+                Button("Start a group") { together.startGroup(name: cleanName); showInvite = true }
+                    .buttonStyle(.glassProminent).controlSize(.large)
+            }
+            Button("Join with a code") { isJoining = true }.buttonStyle(.glass)
         }
+        .panel(padding: 20)
     }
 
-    @ViewBuilder private var group: some View {
-        let me = TogetherStore.profile(together.saved, context: books.first?.modelContext ?? Store.container.mainContext,
-                                       settings: settings.value, now: today)
+    // MARK: The group
+
+    @ViewBuilder private func group(_ me: Profile) -> some View {
+        let friends = together.friends
+        let todayKey = Stats.dayKey(today, .current)
         if let problem = together.problem {
-            Label(problem, systemImage: "exclamationmark.icloud").font(.subheadline).foregroundStyle(.secondary)
+            Label(problem, systemImage: "exclamationmark.icloud").font(.subheadline.weight(.semibold)).panel(padding: 12)
         }
-        person(me, isMe: true)
-        ForEach(together.friends) { person($0, isMe: false) }
-        if together.friends.isEmpty {
-            Card {
-                VStack(spacing: 8) {
-                    Text("Nobody else is here yet").font(.headline)
-                    Text("Send your invite code, then pull down to look again.").font(.subheadline).foregroundStyle(.secondary)
-                    Button("Invite someone") { showInvite = true }.buttonStyle(.glassProminent)
-                }
-                .frame(maxWidth: .infinity)
-            }
+        ForEach(friends.filter { $0.nudges?[me.member].map(Calendar.current.isDateInToday) == true }) { friend in
+            Text("📚 \(friend.name) is nudging you to read").font(.headline).panel()
         }
-        sharedCard(me)
-    }
+        if let pair = friends.map({ TogetherStore.pairStreak(me.days ?? [], $0.days ?? [], today: today) }).max(), pair > 0 {
+            Text("Pair streak: \(pair.of("day")) 🔥").font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
+        }
 
-    private func person(_ profile: Profile, isMe: Bool) -> some View {
-        let isToday = profile.day == Stats.dayKey(today, .current)
-        let total = isToday ? profile.total ?? 0 : 0
-        let layers = isToday ? (profile.layers ?? []).enumerated().map {
-            FillLayer(id: "\($0.offset)", color: CoverColor(rawValue: $0.element.color) ?? .tomato, top: $0.element.top)
-        } : []
-        let picture = profile.companion.flatMap(Companion.init(rawValue:)) ?? .cat
-        let cheeredMe = !isMe && profile.cheers[together.saved.member] == Stats.dayKey(today, .current)
-        return Card {
-            HStack(spacing: 14) {
-                if profile.companion != nil {
-                    CompanionView(companion: picture, layers: layers, detail: .glasses, base: Color(.systemGray5))
-                        .frame(width: 72, height: 82)
-                        .clipShape(.rect(cornerRadius: picture.kind == .scene ? 12 : 0))
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(isMe ? "You" : profile.name).font(.title3.bold())
-                        Spacer()
-                        if let streak = profile.streak { Label(streak.of("day"), systemImage: "flame.fill").font(.footnote.bold()) }
+        NavigationLink { ReadingRoomView() } label: {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach([me] + Array(friends.prefix(friends.count > 2 ? 2 : 1))) { person in
+                    VStack(spacing: 2) {
+                        Portrait(profile: person, today: today, height: friends.count > 1 ? 120 : 170)
+                        let total = person.day == todayKey ? person.total ?? 0 : 0
+                        Text(person.goal == nil ? "–" : "\(total)").font(.system(size: 38, weight: .heavy)).monospacedDigit()
+                        Text(person.member == me.member ? "You" : person.name).font(.subheadline.bold()).lineLimit(1)
+                        if let goal = person.goal { Text(total >= goal ? "full!" : "of \(goal) \(person.unit ?? "pages")").font(.footnote.weight(.semibold)) }
+                        if let streak = person.streak { Label(streak.of("day"), systemImage: "flame.fill").font(.footnote.bold()) }
                     }
-                    if let book = profile.bookTitle { Text(book).font(.subheadline).lineLimit(1) }
-                    if let goal = profile.goal {
-                        Text("\(total) of \(goal) \(profile.unit ?? "pages") today").font(.subheadline).foregroundStyle(.secondary)
-                        ProgressLine(value: Double(total) / Double(max(1, goal)), color: (layers.last?.color ?? .tomato).color)
-                    }
-                    ForEach(profile.challenges ?? [], id: \.name) { item in
-                        Text("\(item.name): \(item.done) of \(item.total)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                    if cheeredMe { Label("Cheered you on", systemImage: "hands.clap.fill").font(.footnote.bold()) }
-                    if !isMe {
-                        let done = together.saved.cheers[profile.member] == Stats.dayKey(today, .current)
-                        Button(done ? "Cheered" : "Cheer on", systemImage: "hands.clap") {
-                            together.change { $0.cheers[profile.member] = Stats.dayKey(today, .current) }
-                        }
-                        .buttonStyle(.glass).disabled(done)
-                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
         }
-    }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("reading-room")
 
-    private func contributions(_ me: Profile, week: String) -> [(name: String, pages: Int)] {
-        var people: [(name: String, pages: Int)] = [("You", me.weekPages ?? 0)]
-        for friend in together.friends {
-            // Numbers from an earlier week don't count towards this one.
-            let isCurrent = TogetherStore.weekKey(Stats.day(friend.day, .current) ?? .distantPast) == week
-            people.append((friend.name, isCurrent ? friend.weekPages ?? 0 : 0))
+        if friends.isEmpty {
+            VStack(spacing: 8) {
+                Text("Nobody else is here yet").font(.headline)
+                Text("Send your invite code, then pull down to look again.").font(.subheadline)
+                Button("Invite someone") { showInvite = true }.buttonStyle(.glassProminent)
+            }
+            .frame(maxWidth: .infinity).panel()
         }
-        return people
+        ForEach(friends) { friend in
+            let cheered = together.saved.cheers[friend.member] == todayKey
+            HStack(spacing: 8) {
+                Button(cheered ? "Cheered" : "👏 Cheer \(friend.name)") { together.cheer(friend.member, day: todayKey) }.disabled(cheered)
+                Button(together.isNudged(friend.member) ? "Nudged" : "📚 Nudge") { together.nudge(friend.member) }
+                    .disabled(together.isNudged(friend.member))
+                if friend.cheers[me.member] == todayKey { Text("cheered you 👏").font(.footnote.bold()) }
+            }
+            .buttonStyle(.glass)
+        }
+
+        goalCard(me)
+        buddyCard
+        FeedView(me: me)
     }
 
-    @ViewBuilder private func sharedCard(_ me: Profile) -> some View {
+    @ViewBuilder private func goalCard(_ me: Profile) -> some View {
         let week = TogetherStore.weekKey(today)
         if let shared = together.sharedGoal(week: week) {
-            let people = contributions(me, week: week)
+            let people: [(name: String, pages: Int, color: Int)] = [("You", me.weekPages ?? 0, me.color ?? 0)] + together.friends.map {
+                // Numbers from an earlier week don't count towards this one.
+                let isCurrent = TogetherStore.weekKey(Stats.day($0.day, .current) ?? .distantPast) == week
+                return ($0.name, isCurrent ? $0.weekPages ?? 0 : 0, $0.color ?? 2)
+            }
             let sum = people.reduce(0) { $0 + $1.pages }
             VStack(alignment: .leading, spacing: 10) {
-                Text("Shared challenge").font(.footnote.bold())
-                Text("\(shared.pages.of("page")) this week").font(.title3.bold())
+                HStack {
+                    Text("This week, together").font(.footnote.bold())
+                    Spacer()
+                    Text("\(sum) of \(shared.pages)").font(.footnote.bold())
+                }
                 GeometryReader { geo in
                     HStack(spacing: 0) {
                         ForEach(people.indices, id: \.self) { i in
-                            CoverColor.allCases[(i * 2) % CoverColor.allCases.count].color
+                            (CoverColor(rawValue: people[i].color) ?? .tomato).color
                                 .frame(width: geo.size.width * min(1, Double(people[i].pages) / Double(max(sum, shared.pages))))
                         }
                         Spacer(minLength: 0)
                     }
-                    .background(.white)
+                    .background(Pastel.soft)
                     .clipShape(.capsule)
                 }
                 .frame(height: 16)
@@ -190,13 +250,39 @@ struct TogetherView: View {
                 Text(sum >= shared.pages ? "Done, together!" : "\(shared.pages - sum) to go").font(.subheadline)
                 Button("Change the goal") { goal = shared.pages; showGoal = true }.buttonStyle(.glass)
             }
-            .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(Color.ink)
-            .background(Color.sun, in: .rect(cornerRadius: 26))
+            .panel()
         } else {
             Button("Set a page goal for this week", systemImage: "flag") { showGoal = true }.buttonStyle(.glass).controlSize(.large)
         }
+    }
+
+    @ViewBuilder private var buddyCard: some View {
+        if let buddy = together.currentBuddy {
+            NavigationLink { BuddyView(buddy: buddy) } label: {
+                HStack(spacing: 12) {
+                    CoverView(title: buddy.title, author: buddy.author, color: CoverColor(rawValue: buddy.color) ?? .teal,
+                              data: together.book(for: buddy)?.coverData, width: 44)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Buddy read").font(.footnote.bold()).foregroundStyle(CoverColor.plum.color)
+                        Text(buddy.title).font(.headline).lineLimit(2)
+                        Text("You are at \(Int((together.saved.reads[buddy.id]?.percent ?? 0) * 100))%").font(.footnote.weight(.semibold))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .panel()
+            }
+            .buttonStyle(.plain)
+        }
+        if let invite = together.invitation {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Buddy read invitation").font(.footnote.bold()).foregroundStyle(CoverColor.plum.color)
+                Text("\(invite.title) by \(invite.author)").font(.headline)
+                Button("Read it too") { together.join(invite) }.buttonStyle(.glassProminent)
+            }
+            .panel()
+        }
+        Button("Start a buddy read", systemImage: "person.2.wave.2") { showNewBuddy = true }.buttonStyle(.glass).controlSize(.large)
     }
 }
 
@@ -216,14 +302,27 @@ struct InviteView: View {
                     ShareLink(item: message) { Label("Send the invite", systemImage: "square.and.arrow.up") }
                     Button("Copy the invite", systemImage: "doc.on.doc") { UIPasteboard.general.string = message }
                 } footer: { Text("Anyone with this code can join and see what you share, so only send it to people you trust.") }
+                Section("You") {
+                    TextField("Your name", text: Binding(get: { together.saved.name },
+                                                         set: { new in together.change { $0.name = String(new.prefix(30)) } }))
+                    Picker("Your picture", selection: binding(\.picture)) {
+                        Text("Same as Today").tag("")
+                        ForEach(Companion.allCases.filter { $0.kind == .creature }, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                    }
+                    Picker("Your colour", selection: binding(\.color)) {
+                        ForEach(CoverColor.allCases) { Text($0.name).tag($0.rawValue) }
+                    }
+                }
                 Section("What they can see") {
                     toggle("Today's picture", \.sharesPicture)
-                    toggle("Streak", \.sharesStreak)
+                    toggle("Streak and reading days", \.sharesStreak)
                     toggle("Current book", \.sharesBook)
+                    toggle("Finished books and ratings", \.sharesFinished)
                     toggle("Challenge progress", \.sharesChallenges)
                 }
                 Section {
-                    Label("Notes, quotes and reviews are never shared. Your pages this week are, for the shared goal.", systemImage: "lock")
+                    Label("Your log, reading notes and reviews are never shared. Your pages this week and month are, and what you write here in Together.",
+                          systemImage: "lock")
                         .font(.footnote)
                 }
                 Section {
@@ -244,7 +343,11 @@ struct InviteView: View {
         }
     }
 
+    private func binding<T>(_ path: WritableKeyPath<TogetherStore.Saved, T>) -> Binding<T> {
+        Binding(get: { together.saved[keyPath: path] }, set: { new in together.change { $0[keyPath: path] = new } })
+    }
+
     private func toggle(_ title: String, _ path: WritableKeyPath<TogetherStore.Saved, Bool>) -> some View {
-        Toggle(title, isOn: Binding(get: { together.saved[keyPath: path] }, set: { on in together.change { $0[keyPath: path] = on } }))
+        Toggle(title, isOn: binding(path))
     }
 }

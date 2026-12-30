@@ -1,7 +1,7 @@
-import CloudKit
 import Foundation
 import Observation
 import SwiftData
+import UIKit
 
 /// Your group, what you share with it, and what the others shared.
 @MainActor
@@ -15,28 +15,61 @@ final class TogetherStore {
         var sharesStreak = true
         var sharesBook = true
         var sharesChallenges = true
+        var sharesFinished = true
         var shared: Profile.Shared?
         var cheers: [String: String] = [:]
         var friends: [Profile] = []
+        /// Empty means the same picture as on Today.
+        var picture = ""
+        var color = 0
+        var reactions: [String: String] = [:]
+        var comments: [Profile.Comment] = []
+        var nudges: [String: Date] = [:]
+        var recommendations: [Profile.Event] = []
+        var buddies: [Profile.Buddy] = []
+        var reads: [String: Profile.Read] = [:]
+        /// Events the group has been notified of.
+        var told: Set<String> = []
+
+        init() {}
+
+        /// What an older version saved lacks the newer parts, and must not be lost for that.
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            func read<T: Decodable>(_ key: CodingKeys, _ value: inout T) throws {
+                if let found = try box.decodeIfPresent(T.self, forKey: key) { value = found }
+            }
+            code = try box.decodeIfPresent(String.self, forKey: .code)
+            shared = try box.decodeIfPresent(Profile.Shared.self, forKey: .shared)
+            try read(.member, &member); try read(.name, &name); try read(.sharesPicture, &sharesPicture)
+            try read(.sharesStreak, &sharesStreak); try read(.sharesBook, &sharesBook)
+            try read(.sharesChallenges, &sharesChallenges); try read(.sharesFinished, &sharesFinished)
+            try read(.cheers, &cheers); try read(.friends, &friends); try read(.picture, &picture); try read(.color, &color)
+            try read(.reactions, &reactions); try read(.comments, &comments); try read(.nudges, &nudges)
+            try read(.recommendations, &recommendations); try read(.buddies, &buddies); try read(.reads, &reads)
+            try read(.told, &told)
+        }
     }
 
     static let shared = TogetherStore()
     private static let key = "together"
 
-    /// False in builds made without iCloud, where touching CloudKit would crash.
-    static let isAvailable = Demo.isOn || (Bundle.main.object(forInfoDictionaryKey: "TogetherEnabled") as? String) == "YES"
+    /// False in builds made without a server to share through.
+    static let isAvailable = Demo.isOn || (!TogetherSetup.project.isEmpty && !TogetherSetup.apiKey.isEmpty)
 
     private(set) var saved: Saved { didSet { if saved != oldValue { persist() } } }
     private(set) var problem: String?
     private(set) var isBusy = false
     /// A code that arrived by link and has not been joined yet.
     var pendingCode: String?
+    /// This iPhone's address for notifications.
+    @ObservationIgnored var push: String? { didSet { if push != oldValue { publishSoon() } } }
 
     @ObservationIgnored private let transport: TogetherTransport
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var waiting: Task<Void, Never>?
 
-    init(transport: TogetherTransport = CloudTransport(), defaults: UserDefaults? = Demo.isOn ? nil : AppGroup.defaults) {
+    init(transport: TogetherTransport = FirebaseTransport(), defaults: UserDefaults? = Demo.isOn ? nil : AppGroup.defaults) {
         self.transport = transport
         self.defaults = defaults
         saved = defaults?.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
@@ -44,7 +77,6 @@ final class TogetherStore {
 
     var code: GroupCode? { saved.code.flatMap { GroupCode($0) } }
     var friends: [Profile] { saved.friends.sorted { $0.name < $1.name } }
-    private var recordName: String? { code.map { "\($0.room)-\(saved.member)" } }
 
     /// The group's page goal for this week, from whoever set it last.
     func sharedGoal(week: String) -> Profile.Shared? {
@@ -56,85 +88,243 @@ final class TogetherStore {
         publishSoon()
     }
 
-    func startGroup(name: String) {
-        saved.name = name
-        saved.code = GroupCode().text
-        saved.friends = []
-        publishSoon()
-    }
+    // MARK: Joining and leaving
+
+    func startGroup(name: String) { enter(GroupCode(), name: name) }
 
     /// False if the text holds no code.
     func join(_ pasted: String, name: String) -> Bool {
         guard let code = GroupCode(pasted) else { return false }
+        enter(code, name: name)
+        pendingCode = nil
+        return true
+    }
+
+    private func enter(_ code: GroupCode, name: String) {
         saved.name = name
         saved.code = code.text
         saved.friends = []
-        pendingCode = nil
+        Push.register()
         publishSoon()
-        return true
     }
 
     /// Takes your record away with you.
     func leave() async {
         waiting?.cancel()
-        if let recordName, !Demo.isOn {
-            do { try await transport.delete(name: recordName) } catch let error as CKError where error.code == .unknownItem {} catch {
+        if let code, !Demo.isOn {
+            do { try await transport.delete(member: saved.member, room: code.room) } catch {
                 problem = "You couldn't be removed from the group. Check your connection, then try again."
                 return
             }
         }
-        saved.code = nil
-        saved.friends = []
-        saved.shared = nil
-        saved.cheers = [:]
+        var fresh = Saved()
+        fresh.name = saved.name
+        fresh.member = saved.member
+        fresh.picture = saved.picture
+        fresh.color = saved.color
+        saved = fresh
         problem = nil
     }
+
+    // MARK: Telling and asking
 
     func publishSoon() {
         guard code != nil, Self.isAvailable, !Demo.isOn else { return }
         waiting?.cancel()
         waiting = Task {
-            try? await Task.sleep(for: .seconds(3))
+            try? await Task.sleep(for: .seconds(2))
             if !Task.isCancelled { await refresh() }
         }
     }
 
     /// Sends what is yours, then reads what is theirs.
     func refresh(now: Date = Date()) async {
-        guard let code, let recordName, Self.isAvailable, !Demo.isOn else { return }
+        guard let code, Self.isAvailable, !Demo.isOn, !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
         do {
-            let mine = Self.profile(saved, context: Store.container.mainContext, settings: SettingsStore.shared.value, now: now)
-            try await transport.save(code.seal(mine), name: recordName, room: code.room)
-            let others = try await transport.fetch(room: code.room).compactMap { code.open($0) }.filter { $0.member != saved.member }
+            let member = try await transport.member()
+            if saved.member != member { saved.member = member }
+            updateReads()
+            let mine = mine(now: now)
+            try await transport.save(code.seal(mine), member: member, room: code.room, push: push)
+            let others: [Profile] = try await transport.fetch(room: code.room).compactMap { entry in
+                guard entry.member != member, var profile = code.open(entry.data) else { return nil }
+                // Who wrote it is what the server says, not what the text says.
+                profile.member = entry.member
+                return profile
+            }
             guard code == self.code else { return }
             saved.friends = others
             problem = nil
-        } catch let error as CKError where error.code == .notAuthenticated {
-            problem = "Sign in to iCloud in Settings to read together."
+            await tell(mine, now: now)
         } catch {
-            problem = "Couldn't reach iCloud. It will try again."
+            problem = "Couldn't reach your group. It will try again."
         }
     }
 
+    /// Notifies the others once of a book that was just finished or started.
+    private func tell(_ mine: Profile, now: Date) async {
+        guard let code else { return }
+        for event in mine.events ?? [] where !saved.told.contains(event.id) && now.timeIntervalSince(event.date) < 36 * 3600 {
+            saved.told.insert(event.id)
+            if event.kind == .finished || event.kind == .started {
+                await transport.notify(room: code.room, kind: event.kind.rawValue, to: nil)
+            }
+        }
+    }
+
+    private func send(_ kind: String, to: String? = nil) {
+        guard let code, !Demo.isOn else { return }
+        Task {
+            await refresh()
+            await transport.notify(room: code.room, kind: kind, to: to)
+        }
+    }
+
+    // MARK: Reacting
+
+    static func key(_ member: String, _ event: String) -> String { "\(member)/\(event)" }
+
+    func react(_ emoji: String, to event: String, of member: String) {
+        let key = Self.key(member, event)
+        if saved.reactions[key] == emoji {
+            change { $0.reactions[key] = nil }
+        } else {
+            change { $0.reactions[key] = emoji }
+            if member != saved.member { send("reaction", to: member) }
+        }
+    }
+
+    func comment(_ text: String, on key: String, of member: String) {
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+        guard !text.isEmpty else { return }
+        change { $0.comments = Array(($0.comments + [.init(on: key, text: text, date: Date())]).suffix(60)) }
+        if member != saved.member { send("reaction", to: member) }
+    }
+
+    /// Once a day for each person.
+    func nudge(_ member: String) {
+        guard !isNudged(member) else { return }
+        change { $0.nudges[member] = Date() }
+        send("nudge", to: member)
+    }
+
+    func isNudged(_ member: String) -> Bool { saved.nudges[member].map(Calendar.current.isDateInToday) == true }
+
+    func cheer(_ member: String, day: String) {
+        change { $0.cheers[member] = day }
+        send("reaction", to: member)
+    }
+
+    func recommend(_ book: Book, to member: String) {
+        let event = Profile.Event(id: "r-" + UUID().uuidString, kind: .recommends, date: Date(),
+                                  title: book.title, author: book.author, color: book.colorRaw, to: member)
+        change { $0.recommendations = Array(($0.recommendations + [event]).suffix(10)) }
+        send("reaction", to: member)
+    }
+
+    // MARK: Buddy reads
+
+    static let checkpoints = [25, 50, 75, 100]
+
+    /// Every buddy read anyone in the group has started, newest first.
+    var buddies: [Profile.Buddy] {
+        var seen: Set<String> = []
+        return (saved.buddies + friends.flatMap { $0.buddies ?? [] })
+            .filter { seen.insert($0.id).inserted }.sorted { $0.started > $1.started }
+    }
+
+    var currentBuddy: Profile.Buddy? { buddies.first { saved.reads[$0.id] != nil } }
+    var invitation: Profile.Buddy? { buddies.first { saved.reads[$0.id] == nil && Date().timeIntervalSince($0.started) < 60 * 86_400 } }
+
+    func startBuddy(_ book: Book, weeks: Int, strict: Bool) {
+        let buddy = Profile.Buddy(title: book.title, author: book.author, pages: book.totalPages, color: book.colorRaw,
+                                  started: Date(), weeks: weeks, strict: strict)
+        change {
+            $0.buddies = Array(($0.buddies + [buddy]).suffix(10))
+            $0.reads[buddy.id] = .init()
+        }
+        updateReads()
+        send("buddy")
+    }
+
+    /// Adds the book to your library if it isn't there.
+    func join(_ buddy: Profile.Buddy) {
+        let context = Store.container.mainContext
+        if book(for: buddy) == nil {
+            let book = Book(title: buddy.title, author: buddy.author, totalPages: buddy.pages,
+                            color: CoverColor(rawValue: buddy.color) ?? .tomato)
+            book.needsDetails = true
+            context.insert(book)
+            guard ReadingActions.save(context) else { return }
+            BookDetails.fill(in: context)
+        }
+        change { $0.reads[buddy.id] = .init() }
+        updateReads()
+    }
+
+    func book(for buddy: Profile.Buddy) -> Book? {
+        var wanted = BookImport.Shelf()
+        wanted.add(buddy.title, buddy.author, isbn: nil)
+        return ((try? Store.container.mainContext.fetch(FetchDescriptor<Book>())) ?? []).first {
+            var shelf = wanted
+            return !shelf.add($0.title, $0.author, isbn: nil)
+        }
+    }
+
+    /// How far you are comes from your own log.
+    private func updateReads() {
+        for buddy in buddies where saved.reads[buddy.id] != nil {
+            guard let book = book(for: buddy) else { continue }
+            saved.reads[buddy.id]?.percent = book.status == .finished ? 1 : book.progress
+            saved.reads[buddy.id]?.rating = book.rating
+        }
+    }
+
+    func addNote(_ text: String, quote: String, to buddy: Profile.Buddy) {
+        updateReads()
+        let note = Profile.Note(at: saved.reads[buddy.id]?.percent ?? 0, text: String(text.prefix(500)),
+                                quote: String(quote.prefix(300)), date: Date())
+        change { $0.reads[buddy.id]?.notes.append(note) }
+        send("note")
+    }
+
+    // MARK: What is shared
+
+    private func mine(now: Date) -> Profile {
+        Self.profile(saved, context: Store.container.mainContext, settings: SettingsStore.shared.value, now: now,
+                     session: SessionManager.shared.state)
+    }
+
+    var myProfile: Profile { mine(now: Date()) }
+
     /// Only what the switches allow goes in.
-    static func profile(_ saved: Saved, context: ModelContext, settings: ReadingSettings, now: Date, calendar: Calendar = .current) -> Profile {
+    static func profile(_ saved: Saved, context: ModelContext, settings: ReadingSettings, now: Date, calendar: Calendar = .current,
+                        session: SessionState? = nil) -> Profile {
         let entries = (try? context.fetch(ReadingEntry.withBooks)) ?? []
         let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
         let stats = Stats(entries: entries.map(\.info), settings: settings, calendar: calendar)
         var profile = Profile(member: saved.member, name: saved.name, updated: now, day: Stats.dayKey(now, calendar), cheers: saved.cheers)
+        profile.color = saved.color
         if saved.sharesPicture {
-            profile.companion = settings.companion.rawValue
+            profile.companion = saved.picture.isEmpty ? settings.companion.rawValue : saved.picture
             profile.layers = stats.layers(on: now).map { .init(color: $0.color.rawValue, top: $0.top) }
             profile.total = stats.total(on: now)
             profile.goal = stats.goal(on: now).amount
             profile.unit = stats.goal(on: now).unit.rawValue
         }
-        if saved.sharesStreak { profile.streak = stats.streak(today: now) }
+        if saved.sharesStreak {
+            profile.streak = stats.streak(today: now)
+            profile.days = (0..<60).compactMap { calendar.date(byAdding: .day, value: -$0, to: now) }
+                .filter { !stats.entries(on: $0).isEmpty }.map { Stats.dayKey($0, calendar) }
+        }
         if saved.sharesBook, let book = Store.currentBook(in: context, settings: settings) {
             profile.bookTitle = book.title
             profile.bookAuthor = book.author
+            profile.bookPercent = book.progress
+            profile.bookCover = book.coverData.flatMap(thumbnail)
+            if let session, session.isRunning { profile.timerStart = session.clockStart }
         }
         if saved.sharesChallenges {
             let infos = books.map { BookInfo($0, calendar: calendar) }
@@ -142,10 +332,61 @@ final class TogetherStore {
                 .filter { $0.0.isOpen($0.1, today: now, calendar: calendar) }
                 .map { .init(name: $0.0.name, done: $0.1.done, total: $0.1.total, color: $0.0.color.rawValue) }
         }
+        if saved.sharesFinished { profile.events = events(books, streak: saved.sharesStreak ? stats.streak(today: now) : 0, now: now, calendar) + saved.recommendations }
         let week = weekKey(now, calendar)
         profile.shared = saved.shared.flatMap { $0.week == week ? $0 : nil }
         profile.weekPages = weekPages(stats, now: now)
+        profile.monthPages = entries.filter { calendar.isDate($0.date, equalTo: now, toGranularity: .month) }.reduce(0) { $0 + $1.pages }
+        profile.reactions = saved.reactions
+        profile.comments = saved.comments
+        profile.nudges = saved.nudges
+        profile.buddies = saved.buddies
+        profile.reads = saved.reads
         return profile
+    }
+
+    /// Books finished or started lately. Reads from before a book was added are history, not news.
+    static func events(_ books: [Book], streak: Int, now: Date, _ calendar: Calendar) -> [Profile.Event] {
+        var events: [Profile.Event] = []
+        for book in books {
+            if book.status == .finished, let done = book.finishedAt, now.timeIntervalSince(done) < 60 * 86_400,
+               done >= calendar.startOfDay(for: book.addedAt) {
+                events.append(.init(id: "f-\(book.id.uuidString)-\(Stats.dayKey(done, calendar))", kind: .finished, date: done,
+                                    title: book.title, author: book.author, color: book.colorRaw,
+                                    rating: book.rating > 0 ? book.rating : nil))
+            }
+            if book.status == .reading, !book.needsDetails, now.timeIntervalSince(book.addedAt) < 30 * 86_400 {
+                events.append(.init(id: "s-\(book.id.uuidString)", kind: .started, date: book.addedAt,
+                                    title: book.title, author: book.author, color: book.colorRaw))
+            }
+        }
+        if [7, 14, 30, 50, 100, 200, 365].contains(streak) {
+            events.append(.init(id: "k-\(streak)-\(Stats.dayKey(now, calendar))", kind: .streak, date: calendar.startOfDay(for: now), days: streak))
+        }
+        return Array(events.sorted { $0.date > $1.date }.prefix(30))
+    }
+
+    private static func thumbnail(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data), image.size.width > 0 else { return nil }
+        let size = CGSize(width: 60, height: (60 * image.size.height / image.size.width).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// Days in a row that you and someone else both read.
+    static func pairStreak(_ mine: [String], _ theirs: [String], today: Date, calendar: Calendar = .current) -> Int {
+        let both = Set(mine).intersection(theirs)
+        var day = today, count = 0
+        // Today may still happen.
+        if !both.contains(Stats.dayKey(day, calendar)) { day = calendar.date(byAdding: .day, value: -1, to: day) ?? day }
+        while both.contains(Stats.dayKey(day, calendar)), let before = calendar.date(byAdding: .day, value: -1, to: day) {
+            count += 1
+            day = before
+        }
+        return count
     }
 
     /// The first day of the week that `date` is in.
@@ -172,9 +413,19 @@ final class TogetherStore {
         saved.name = "You"
         saved.code = GroupCode().text
         let day = Stats.dayKey(now, .current), week = Self.weekKey(now)
+        let buddy = Profile.Buddy(id: "demo", title: "The Moonstone", author: "Wilkie Collins", pages: 528, color: CoverColor.teal.rawValue,
+                                  started: now.addingTimeInterval(-7 * 86_400), weeks: 4, strict: true)
+        saved.reads["demo"] = .init(percent: 0.46, notes: [.init(at: 0.31, text: "I trust nobody in this house.", date: now)])
         saved.friends = [Profile(member: "alex", name: "Alex", updated: now, day: day, companion: Companion.owl.rawValue,
                                  layers: [.init(color: CoverColor.blue.rawValue, top: 0.55), .init(color: CoverColor.pink.rawValue, top: 1)],
                                  total: 40, goal: 40, unit: "pages", streak: 11, bookTitle: "Dracula", bookAuthor: "Bram Stoker",
-                                 shared: .init(pages: 500, week: week, setAt: now), weekPages: 164)]
+                                 shared: .init(pages: 500, week: week, setAt: now), weekPages: 164, color: CoverColor.blue.rawValue,
+                                 bookPercent: 0.51,
+                                 events: [.init(id: "f-1", kind: .finished, date: now.addingTimeInterval(-1200), title: "Emma",
+                                                author: "Jane Austen", color: CoverColor.pink.rawValue, rating: 4.5)],
+                                 buddies: [buddy],
+                                 reads: ["demo": .init(percent: 0.6, notes: [.init(at: 0.22, text: "Sergeant Cuff and his roses!", date: now),
+                                                                              .init(at: 0.55, text: "Oh no.", date: now)])],
+                                 days: [day], monthPages: 320)]
     }
 }

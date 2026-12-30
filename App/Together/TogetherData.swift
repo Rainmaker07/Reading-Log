@@ -1,12 +1,72 @@
 import CryptoKit
 import Foundation
 
-/// What one person lets the others in their group see.
+/// What one person lets the others in their group see. New fields are optional,
+/// so that an older app and a newer one can share a group.
 struct Profile: Codable, Equatable, Identifiable {
     struct Layer: Codable, Equatable { var color: Int; var top: Double }
     struct Goal: Codable, Equatable { var name: String; var done: Int; var total: Int; var color: Int }
     /// A page goal for the whole group. The one set last wins.
     struct Shared: Codable, Equatable { var pages: Int; var week: String; var setAt: Date }
+
+    /// Something worth telling the group: a book finished or started, or a long streak.
+    struct Event: Codable, Equatable, Identifiable {
+        enum Kind: String, Codable { case finished, started, streak, recommends }
+        var id: String
+        var kind: Kind
+        var date: Date
+        var title = ""
+        var author = ""
+        var color = 0
+        var rating: Double?
+        var days: Int?
+        /// Who a recommendation is for.
+        var to: String?
+        var text: String?
+    }
+
+    struct Comment: Codable, Equatable, Identifiable {
+        var id = UUID().uuidString
+        /// The key of the event it answers.
+        var on: String
+        var text: String
+        var date: Date
+    }
+
+    /// A book read at the same time as someone else.
+    struct Buddy: Codable, Equatable, Identifiable {
+        var id = UUID().uuidString
+        var title: String
+        var author: String
+        var pages: Int
+        var color: Int
+        var started: Date
+        /// How long you give yourselves. Zero means no rush.
+        var weeks: Int
+        /// Notes and answers stay hidden until you have read that far.
+        var strict: Bool
+    }
+
+    struct Note: Codable, Equatable, Identifiable {
+        var id = UUID().uuidString
+        /// How far into the book it was written, from 0 to 1.
+        var at: Double
+        var text: String
+        var quote = ""
+        var date: Date
+    }
+
+    /// Where one person is with a buddy read.
+    struct Read: Codable, Equatable {
+        var percent = 0.0
+        var notes: [Note] = []
+        var guess = ""
+        /// By checkpoint: "25", "50", "75" or "100".
+        var feelings: [String: String] = [:]
+        var favourites: [String: String] = [:]
+        var rating = 0.0
+        var isWaiting = false
+    }
 
     var member: String
     var name: String
@@ -27,6 +87,24 @@ struct Profile: Codable, Equatable, Identifiable {
     var weekPages: Int?
     /// Who was cheered on, and on which day.
     var cheers: [String: String] = [:]
+
+    var color: Int?
+    var bookPercent: Double?
+    /// A very small copy of the current book's cover.
+    var bookCover: Data?
+    var events: [Event]?
+    /// Emoji by event key.
+    var reactions: [String: String]?
+    var comments: [Comment]?
+    /// Who was nudged, and when.
+    var nudges: [String: Date]?
+    var buddies: [Buddy]?
+    var reads: [String: Read]?
+    /// The recent days with any reading.
+    var days: [String]?
+    var monthPages: Int?
+    /// When the running timer started, adjusted for pauses.
+    var timerStart: Date?
 
     var id: String { member }
 }

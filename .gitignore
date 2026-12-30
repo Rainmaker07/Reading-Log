@@ -2,7 +2,6 @@
 App/Info.plist
 Widgets/Info.plist
 *.entitlements
-!ci/Together.entitlements
 build/
 DerivedData/
 .DS_Store

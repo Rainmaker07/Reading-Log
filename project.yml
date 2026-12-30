@@ -11,8 +11,10 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     # Set from a repository secret for TestFlight builds. Never commit a key.
     GOOGLE_BOOKS_KEY: ""
-    # Set to YES for release builds signed with iCloud. See ci/testflight.sh.
-    TOGETHER: "NO"
+    # Where Together shares, set from repository secrets. See server/.
+    FIREBASE_PROJECT_ID: ""
+    FIREBASE_API_KEY: ""
+    PUSH_URL: ""
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -33,6 +35,8 @@ targets:
       path: App/ReadingLog.entitlements
       properties:
         com.apple.security.application-groups: [group.com.rainmaker07.readinglog.shared]
+        # Signing for TestFlight turns this into production.
+        aps-environment: development
     info:
       path: App/Info.plist
       properties:
@@ -40,7 +44,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         GoogleBooksKey: $(GOOGLE_BOOKS_KEY)
-        TogetherEnabled: $(TOGETHER)
+        FirebaseProject: $(FIREBASE_PROJECT_ID)
+        FirebaseKey: $(FIREBASE_API_KEY)
+        PushURL: $(PUSH_URL)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: The camera scans the barcode on a book to find it for you, and takes photos of covers.

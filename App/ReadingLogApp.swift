@@ -3,6 +3,8 @@ import SwiftData
 
 @main
 struct ReadingLogApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     init() {
         ReadingActions.didFail = SaveProblem.tell
         ReadingActions.didSave = {
@@ -39,6 +41,7 @@ private struct StatsProvider<Content: View>: View {
     let content: Content
 
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var session: SessionManager
     @Environment(\.scenePhase) private var scenePhase
     @Query(ReadingEntry.withBooks) private var entries: [ReadingEntry]
     @State private var today = Date()
@@ -52,8 +55,11 @@ private struct StatsProvider<Content: View>: View {
                 today = Date()
                 Reminders.update()
                 BookDetails.fill(in: Store.container.mainContext)
+                if TogetherStore.shared.code != nil { Push.register() }
                 TogetherStore.shared.publishSoon()
             }
+            // So the others see your timer start and stop.
+            .onChange(of: session.state) { TogetherStore.shared.publishSoon() }
             .onChange(of: settings.value) {
                 Reminders.update()
                 TogetherStore.shared.publishSoon()
