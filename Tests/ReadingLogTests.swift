@@ -217,20 +217,28 @@ final class CatalogueTests: XCTestCase {
         XCTAssertFalse(GoogleBooks.request("emma", key: "", bundleID: nil).url?.query?.contains("key=") == true)
     }
 
-    func testGoogleIsOnlyAskedWhenOpenLibraryHasNothing() async throws {
+    func testGoogleComesFirstAndOpenLibraryFillsTheGaps() async throws {
+        let google = FoundBook(id: "g", title: "Emma", author: "Jane Austen", pages: 0, year: 2003, source: "Google Books")
+        let same = FoundBook(id: "o", title: "Emma: A Novel", author: "Austen", pages: 474, year: 1815, coverID: 7)
+        let other = FoundBook(id: "p", title: "Persuasion", author: "Jane Austen", pages: 249)
+        let found = try await Catalogue.search("x", first: { _ in [google] }, second: { _ in [other, same] })
+        XCTAssertEqual(found.map(\.id), ["g", "p"])
+        XCTAssertEqual(found[0].pages, 474)
+        XCTAssertEqual(found[0].coverID, 7)
+        XCTAssertEqual(found[0].year, 1815)
+    }
+
+    func testEitherCatalogueCanAnswerAlone() async throws {
         let book = FoundBook(id: "g", title: "G", author: "", pages: 0)
-        let other = FoundBook(id: "o", title: "O", author: "", pages: 0)
-        let offline: (String) async throws -> [FoundBook] = { _ in throw URLError(.notConnectedToInternet) }
-        var found = try await Catalogue.search("x", first: { _ in [other] }, second: { _ in [book] })
-        XCTAssertEqual(found, [other])
-        found = try await Catalogue.search("x", first: { _ in [] }, second: { _ in [book] })
+        let offline: @Sendable (String) async throws -> [FoundBook] = { _ in throw URLError(.notConnectedToInternet) }
+        var found = try await Catalogue.search("x", first: offline, second: { _ in [book] })
         XCTAssertEqual(found, [book])
-        found = try await Catalogue.search("x", first: { _ in [] }, second: offline)
-        XCTAssertEqual(found, [])
-        found = try await Catalogue.search("x", first: offline, second: { _ in [book] })
+        found = try await Catalogue.search("x", first: { _ in [book] }, second: offline)
         XCTAssertEqual(found, [book])
+        found = try await Catalogue.search("x", first: { _ in throw URLError(.badServerResponse) }, second: { _ in [] })
+        XCTAssertEqual(found, [], "Google over its limit is not an error")
         do {
-            _ = try await Catalogue.search("x", first: offline, second: { _ in [] })
+            _ = try await Catalogue.search("x", first: offline, second: offline)
             XCTFail("Being offline is not the same as finding nothing")
         } catch {}
     }

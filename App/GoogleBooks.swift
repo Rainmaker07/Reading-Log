@@ -1,7 +1,7 @@
 import Foundation
 
-/// A second catalogue, asked when Open Library has nothing. It needs a key,
-/// which is added when the app is built for TestFlight.
+/// The catalogue whose books are shown first. It needs a key, which is added
+/// when the app is built for TestFlight.
 enum GoogleBooks {
     private struct Reply: Decodable { var items: [Item]? }
     private struct Item: Decodable {
@@ -50,19 +50,52 @@ enum GoogleBooks {
     }
 }
 
-/// Open Library first, and Google Books for what it doesn't have.
+/// Google Books and Open Library together. Google's books come first, and each is
+/// filled in from the other where one knows more.
 enum Catalogue {
     static func search(_ text: String,
-                       first: (String) async throws -> [FoundBook] = OpenLibrary.search,
-                       second: (String) async throws -> [FoundBook] = GoogleBooks.search) async throws -> [FoundBook] {
+                       first: @escaping @Sendable (String) async throws -> [FoundBook] = { try await GoogleBooks.search($0) },
+                       second: @escaping @Sendable (String) async throws -> [FoundBook] = { try await OpenLibrary.search($0) }) async throws -> [FoundBook] {
+        async let asked = first(text)
+        async let also = second(text)
+        // Google may be over its daily limit, which is not worth mentioning.
+        let google = (try? await asked) ?? []
+        var open: [FoundBook] = []
         do {
-            let found = try await first(text)
-            guard found.isEmpty else { return found }
-            // Nothing found is still an answer, so a problem at Google stays quiet.
-            return (try? await second(text)) ?? []
+            open = try await also
         } catch {
-            guard let found = try? await second(text), !found.isEmpty else { throw error }
-            return found
+            // Nothing found is only an answer if a catalogue could be reached.
+            if google.isEmpty { throw error }
         }
+        return merge(google + open)
+    }
+
+    /// One row for each book, keeping the place of the first and whatever the others add.
+    static func merge(_ found: [FoundBook]) -> [FoundBook] {
+        var books: [FoundBook] = [], places: [String: Int] = [:]
+        for book in found {
+            let key = key(book)
+            guard let i = places[key] else {
+                places[key] = books.count
+                books.append(book)
+                continue
+            }
+            // Open Library keeps larger covers, and the year a book first came out.
+            if books[i].coverID == nil { books[i].coverID = book.coverID }
+            if books[i].imageURL == nil { books[i].imageURL = book.imageURL }
+            if books[i].pages == 0 { books[i].pages = book.pages }
+            if books[i].genre == nil { books[i].genre = book.genre }
+            if let year = book.year { books[i].year = min(year, books[i].year ?? year) }
+        }
+        return books
+    }
+
+    /// The title without a subtitle or series, and the author's last name.
+    private static func key(_ book: FoundBook) -> String {
+        func plain(_ text: some StringProtocol) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
+        }
+        let title = book.title.prefix { $0 != ":" && $0 != "(" }
+        return plain(title) + "|" + plain(book.author.split(separator: " ").last ?? "")
     }
 }

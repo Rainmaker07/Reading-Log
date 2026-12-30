@@ -92,7 +92,7 @@ enum OpenLibrary {
     }
 
     static func cover(for book: FoundBook) async -> Data? {
-        if let id = book.coverID { return await cover(id: id) }
+        if let id = book.coverID, let data = await cover(id: id) { return data }
         guard let url = book.imageURL else { return nil }
         return await picture(at: url)
     }
