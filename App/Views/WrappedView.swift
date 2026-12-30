@@ -184,7 +184,9 @@ struct WrappedView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.system(size: 34, weight: .heavy, design: .rounded)).minimumScaleFactor(0.6)
+                    // Month and year on a line each, shrunk if need be rather than broken mid-word.
+                    Text(title.replacingOccurrences(of: " ", with: "\n"))
+                        .font(.system(size: 34, weight: .heavy, design: .rounded)).lineLimit(2).minimumScaleFactor(0.5)
                     Text("in books").font(.system(size: 22, weight: .bold, design: .rounded))
                 }
                 Spacer()
