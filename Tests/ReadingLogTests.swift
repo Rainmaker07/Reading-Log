@@ -258,11 +258,11 @@ final class SearchTests: XCTestCase {
     private var isOffline = false
 
     private func makeSearch() -> BookSearch {
-        BookSearch(pause: .zero) { [self] query in
+        BookSearch(pause: .zero, find: { [self] query in
             asked.append(query)
             if isOffline { throw URLError(.notConnectedToInternet) }
             return [FoundBook(id: query, title: query, author: "", pages: 100)]
-        }
+        })
     }
 
     func testComingBackKeepsTheResults() async {
