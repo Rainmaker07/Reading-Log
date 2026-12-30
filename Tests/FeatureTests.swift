@@ -230,3 +230,12 @@ final class TogetherNewsTests: XCTestCase {
         XCTAssertEqual(TogetherStore.pairStreak(days, [days[2]], today: today), 0)
     }
 }
+
+final class CoverSearchTests: XCTestCase {
+    @MainActor
+    func testSeriesAndSubtitlesAreLeftOutOfSearches() {
+        XCTAssertEqual(BookDetails.plainTitle("Dune (Dune, #1)"), "Dune")
+        XCTAssertEqual(BookDetails.plainTitle("Sapiens: A Brief History of Humankind"), "Sapiens")
+        XCTAssertEqual(BookDetails.plainTitle("Emma"), "Emma")
+    }
+}

@@ -26,6 +26,7 @@ struct DataView: View {
             Form {
                 Section {
                     Button("Choose an export file", systemImage: "square.and.arrow.down") { choosing = .books; isChoosing = true }
+                    Button("Find missing covers", systemImage: "photo.badge.magnifyingglass") { findCovers() }
                 } header: { Text("Goodreads or StoryGraph") } footer: {
                     Text("""
                     Goodreads: on its website, open My Books, then Import and export, and choose Export Library.
@@ -70,6 +71,12 @@ struct DataView: View {
 
     private func isShown<T>(_ value: Binding<T?>) -> Binding<Bool> {
         Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+
+    private func findCovers() {
+        let count = BookDetails.findCovers(in: context)
+        message = count == 0 ? Message(title: "Every book has a cover", text: "")
+            : Message(title: "Looking for \(count.of("cover"))", text: "They appear over the next few minutes while the app is open.")
     }
 
     private func makeBackup() {

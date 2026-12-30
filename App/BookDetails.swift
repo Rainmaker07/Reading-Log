@@ -13,8 +13,9 @@ enum BookDetails {
         Task {
             defer { isRunning = false }
             // Books that couldn't be looked up wait until the app opens again.
-            var skipped: Set<UUID> = []
-            while skipped.count < 3, let book = next(in: context, skipping: skipped) {
+            var failed = 0
+            var later: Set<UUID> = []
+            while failed < 3, let book = next(in: context, skipping: later) {
                 let id = book.id
                 do {
                     let found = try await search(book)
@@ -26,18 +27,36 @@ enum BookDetails {
                     if book.modelContext != nil, book.coverData == nil, let recording {
                         cover = await OpenLibrary.cover(for: recording)
                     }
-                    if cover == nil, book.modelContext != nil, book.coverData == nil, let match = found.first(where: { $0.hasCover }) {
-                        cover = await OpenLibrary.cover(for: match)
+                    // Another edition's cover may work where the first doesn't.
+                    for url in found.covers.prefix(4) where cover == nil && book.modelContext != nil && book.coverData == nil {
+                        cover = await OpenLibrary.picture(at: url)
                     }
                     // It may have been deleted in the meantime.
                     if book.modelContext != nil, !book.isDeleted {
-                        apply((recording.map { [$0] } ?? []) + found, cover: cover, to: book)
+                        apply((recording.map { [$0] } ?? []) + found.books, cover: cover, to: book)
+                        // Google turns requests away when it has had too many, so ask again another time.
+                        if book.coverData == nil && found.wasRefused {
+                            book.needsDetails = true
+                            later.insert(id)
+                        }
                         guard ReadingActions.save(context) else { return }
                     }
-                } catch { skipped.insert(id) }
+                } catch {
+                    failed += 1
+                    later.insert(id)
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+
+    /// Looks for every book without a cover again.
+    static func findCovers(in context: ModelContext) -> Int {
+        let books = ((try? context.fetch(FetchDescriptor<Book>())) ?? []).filter { $0.coverData == nil }
+        for book in books { book.needsDetails = true }
+        guard ReadingActions.save(context) else { return 0 }
+        fill(in: context)
+        return books.count
     }
 
     private static func next(in context: ModelContext, skipping skipped: Set<UUID>) -> Book? {
@@ -45,13 +64,42 @@ enum BookDetails {
         return try? context.fetch(waiting).first { !skipped.contains($0.id) }
     }
 
-    private static func search(_ book: Book) async throws -> [FoundBook] {
-        let words = "\(book.title) \(book.author)"
-        if let isbn = book.isbn {
-            let found = try await Catalogue.search("isbn:\(isbn)")
-            if !found.isEmpty { return found }
+    private struct Found {
+        var books: [FoundBook]
+        /// Pictures to try, Google's first.
+        var covers: [URL]
+        var wasRefused: Bool
+    }
+
+    /// The edition with the book's ISBN, then any with its title and author. An edition
+    /// often has no cover of its own, so the second search is not only for books without an ISBN.
+    private static func search(_ book: Book) async throws -> Found {
+        let title = plainTitle(book.title)
+        let surname = book.author.split(separator: " ").last.map(String.init) ?? ""
+        var google: [FoundBook] = [], open: [FoundBook] = [], wasRefused = false
+        do {
+            if let isbn = book.isbn { google = try await GoogleBooks.search("isbn:\(isbn)") }
+            if !google.contains(where: \.hasCover) {
+                let words = "intitle:\"\(title)\"" + (surname.isEmpty ? "" : " inauthor:\"\(surname)\"")
+                google += try await GoogleBooks.search(words).filter { matches($0, title: book.title, author: book.author) }
+            }
+        } catch { wasRefused = true }
+        do {
+            if let isbn = book.isbn { open = try await OpenLibrary.search("isbn:\(isbn)") }
+            if !open.contains(where: \.hasCover) {
+                open += try await OpenLibrary.search("\(title) \(book.author)").filter { matches($0, title: book.title, author: book.author) }
+            }
+        } catch {
+            if google.isEmpty { throw error }
         }
-        return try await Catalogue.search(words)
+        let covers = google.compactMap(\.imageURL) + open.compactMap { $0.coverID.flatMap { OpenLibrary.coverURL($0, "L") } }
+        return Found(books: google + open, covers: covers, wasRefused: wasRefused)
+    }
+
+    /// Goodreads adds the series, as in "Dune (Dune, #1)", which finds nothing.
+    static func plainTitle(_ title: String) -> String {
+        let bare = title.replacingOccurrences(of: #"\s*\([^()]*#[^()]*\)\s*$"#, with: "", options: .regularExpression)
+        return String(bare.prefix { $0 != ":" }).replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespaces)
     }
 
     /// The recording of an imported audiobook, only if the title and author agree.
