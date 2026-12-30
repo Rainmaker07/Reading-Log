@@ -184,7 +184,7 @@ final class TogetherStore {
 
     // MARK: Reacting
 
-    static func key(_ member: String, _ event: String) -> String { "\(member)/\(event)" }
+    nonisolated static func key(_ member: String, _ event: String) -> String { "\(member)/\(event)" }
 
     func react(_ emoji: String, to event: String, of member: String) {
         let key = Self.key(member, event)
@@ -226,7 +226,7 @@ final class TogetherStore {
 
     // MARK: Buddy reads
 
-    static let checkpoints = [25, 50, 75, 100]
+    nonisolated static let checkpoints = [25, 50, 75, 100]
 
     /// Every buddy read anyone in the group has started, newest first.
     var buddies: [Profile.Buddy] {
@@ -328,9 +328,14 @@ final class TogetherStore {
         }
         if saved.sharesChallenges {
             let infos = books.map { BookInfo($0, calendar: calendar) }
-            profile.challenges = settings.challenges.map { ($0, $0.progress(stats, books: infos)) }
-                .filter { $0.0.isOpen($0.1, today: now, calendar: calendar) }
-                .map { .init(name: $0.0.name, done: $0.1.done, total: $0.1.total, color: $0.0.color.rawValue) }
+            var goals: [Profile.Goal] = []
+            for challenge in settings.challenges {
+                let progress = challenge.progress(stats, books: infos)
+                if challenge.isOpen(progress, today: now, calendar: calendar) {
+                    goals.append(.init(name: challenge.name, done: progress.done, total: progress.total, color: challenge.color.rawValue))
+                }
+            }
+            profile.challenges = goals
         }
         if saved.sharesFinished { profile.events = events(books, streak: saved.sharesStreak ? stats.streak(today: now) : 0, now: now, calendar) + saved.recommendations }
         let week = weekKey(now, calendar)
@@ -346,7 +351,7 @@ final class TogetherStore {
     }
 
     /// Books finished or started lately. Reads from before a book was added are history, not news.
-    static func events(_ books: [Book], streak: Int, now: Date, _ calendar: Calendar) -> [Profile.Event] {
+    nonisolated static func events(_ books: [Book], streak: Int, now: Date, _ calendar: Calendar) -> [Profile.Event] {
         var events: [Profile.Event] = []
         for book in books {
             if book.status == .finished, let done = book.finishedAt, now.timeIntervalSince(done) < 60 * 86_400,
@@ -366,7 +371,7 @@ final class TogetherStore {
         return Array(events.sorted { $0.date > $1.date }.prefix(30))
     }
 
-    private static func thumbnail(_ data: Data) -> Data? {
+    private nonisolated static func thumbnail(_ data: Data) -> Data? {
         guard let image = UIImage(data: data), image.size.width > 0 else { return nil }
         let size = CGSize(width: 60, height: (60 * image.size.height / image.size.width).rounded())
         let format = UIGraphicsImageRendererFormat()
@@ -377,7 +382,7 @@ final class TogetherStore {
     }
 
     /// Days in a row that you and someone else both read.
-    static func pairStreak(_ mine: [String], _ theirs: [String], today: Date, calendar: Calendar = .current) -> Int {
+    nonisolated static func pairStreak(_ mine: [String], _ theirs: [String], today: Date, calendar: Calendar = .current) -> Int {
         let both = Set(mine).intersection(theirs)
         var day = today, count = 0
         // Today may still happen.
@@ -390,11 +395,11 @@ final class TogetherStore {
     }
 
     /// The first day of the week that `date` is in.
-    static func weekKey(_ date: Date, _ calendar: Calendar = .current) -> String {
+    nonisolated static func weekKey(_ date: Date, _ calendar: Calendar = .current) -> String {
         Stats.dayKey(calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date, calendar)
     }
 
-    static func weekPages(_ stats: Stats, now: Date) -> Int {
+    nonisolated static func weekPages(_ stats: Stats, now: Date) -> Int {
         guard let week = stats.calendar.dateInterval(of: .weekOfYear, for: now) else { return 0 }
         var day = week.start, sum = 0
         while day < week.end {

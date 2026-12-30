@@ -115,20 +115,38 @@ struct BuddyView: View {
         var id: String { note.id }
     }
 
+    private var allNotes: [Margin] {
+        var all: [Margin] = []
+        for note in mine.notes { all.append(Margin(member: together.saved.member, name: "You", note: note)) }
+        for reader in readers {
+            for note in reader.read.notes { all.append(Margin(member: reader.person.member, name: reader.person.name, note: note)) }
+        }
+        return all.sorted { (first: Margin, second: Margin) -> Bool in first.note.at < second.note.at }
+    }
+
+    /// Strict keeps what lies ahead of you out of sight.
+    private func isAhead(_ margin: Margin) -> Bool {
+        buddy.strict && margin.member != together.saved.member && margin.note.at > mine.percent + 0.005
+    }
+
+    private func hearts(_ key: String) -> Int {
+        var count = together.saved.reactions[key] == nil ? 0 : 1
+        for friend in together.friends where friend.reactions?[key] != nil { count += 1 }
+        return count
+    }
+
     @ViewBuilder private var margins: some View {
-        let all = (mine.notes.map { Margin(member: together.saved.member, name: "You", note: $0) }
-                   + readers.flatMap { reader in reader.read.notes.map { Margin(member: reader.person.member, name: reader.person.name, note: $0) } })
-            .sorted { $0.note.at < $1.note.at }
-        // Strict keeps what lies ahead of you out of sight.
-        let hidden = all.filter { buddy.strict && $0.member != together.saved.member && $0.note.at > mine.percent + 0.005 }
-        ForEach(all.filter { margin in !hidden.contains { $0.id == margin.id } }) { margin in
-            let key = TogetherStore.key(margin.member, margin.note.id)
-            let hearts = ([together.saved.reactions] + together.friends.map { $0.reactions ?? [:] }).filter { $0[key] != nil }.count
+        let all: [Margin] = allNotes
+        let hidden: [Margin] = all.filter { isAhead($0) }
+        let shown: [Margin] = all.filter { !isAhead($0) }
+        ForEach(shown) { margin in
+            let key: String = TogetherStore.key(margin.member, margin.note.id)
+            let count: Int = hearts(key)
             VStack(alignment: .leading, spacing: 6) {
                 if !margin.note.quote.isEmpty { Text("\u{201C}\(margin.note.quote)\u{201D}").font(.headline) }
                 Text("\(margin.name) · \(percent(margin.note.at))").font(.caption.bold())
                 Text(margin.note.text)
-                Button(hearts > 0 ? "❤️ \(hearts)" : "❤️") { together.react("❤️", to: margin.note.id, of: margin.member) }
+                Button(count > 0 ? "❤️ \(count)" : "❤️") { together.react("❤️", to: margin.note.id, of: margin.member) }
                     .buttonStyle(.plain).padding(.horizontal, 12).padding(.vertical, 5).background(Pastel.soft, in: .capsule)
             }
             .panel()
@@ -175,13 +193,19 @@ struct BuddyView: View {
         if mine.percent >= 0.995 {
             VStack(alignment: .leading, spacing: 8) {
                 Text("You finished").font(.headline)
-                ForEach([("You", mine.rating)] + readers.filter { $0.read.percent >= 0.995 }.map { ($0.person.name, $0.read.rating) }, id: \.0) { entry in
-                    Text("\(entry.0): \(entry.1 > 0 ? "\(entry.1.formatted()) ★" : "not rated yet")")
+                Text(verdict("You", mine.rating))
+                ForEach(readers.filter { $0.read.percent >= 0.995 }, id: \.person.member) { reader in
+                    Text(verdict(reader.person.name, reader.read.rating))
                 }
                 Text("Rate it from the book's page in your Library.").font(.footnote)
             }
             .panel()
         }
+    }
+
+    private func verdict(_ name: String, _ rating: Double) -> String {
+        let stars: String = rating > 0 ? "\(rating.formatted()) ★" : "not rated yet"
+        return "\(name): \(stars)"
     }
 
     private func checkpoint(_ point: String) -> some View {

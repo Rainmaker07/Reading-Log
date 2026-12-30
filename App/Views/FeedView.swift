@@ -20,10 +20,20 @@ struct FeedView: View {
     private var everyone: [Profile] { [me] + together.friends }
 
     private var posts: [Post] {
-        everyone.flatMap { person in (person.events ?? []).map { Post(person: person, event: $0) } }
-            // A recommendation is between two people.
-            .filter { $0.event.kind != .recommends || $0.person.member == me.member || $0.event.to == me.member }
-            .sorted { $0.event.date > $1.event.date }.prefix(25).map { $0 }
+        var all: [Post] = []
+        for person in everyone {
+            for event in person.events ?? [] {
+                // A recommendation is between two people.
+                let isForOthers: Bool = event.kind == .recommends && person.member != me.member && event.to != me.member
+                if !isForOthers { all.append(Post(person: person, event: event)) }
+            }
+        }
+        all.sort { (first: Post, second: Post) -> Bool in first.event.date > second.event.date }
+        return Array(all.prefix(25))
+    }
+
+    private var isReplying: Binding<Bool> {
+        Binding(get: { replying != nil }, set: { (shown: Bool) in if !shown { replying = nil } })
     }
 
     var body: some View {
@@ -31,7 +41,7 @@ struct FeedView: View {
             month
             ForEach(posts) { post(for: $0) }
         }
-        .alert("Reply", isPresented: Binding(get: { replying != nil }, set: { if !$0 { replying = nil } })) {
+        .alert("Reply", isPresented: isReplying) {
             TextField("Say something", text: $reply)
             Button("Send") {
                 if let replying { together.comment(reply, on: replying.key, of: replying.person.member) }
@@ -62,6 +72,26 @@ struct FeedView: View {
         }
     }
 
+    private struct Reply: Identifiable {
+        var name: String
+        var comment: Profile.Comment
+        var id: String { comment.id }
+    }
+
+    private func replies(to key: String) -> [Reply] {
+        var all: [Reply] = []
+        for person in everyone {
+            let name: String = person.member == me.member ? "You" : person.name
+            for comment in person.comments ?? [] where comment.on == key { all.append(Reply(name: name, comment: comment)) }
+        }
+        return all.sorted { (first: Reply, second: Reply) -> Bool in first.comment.date < second.comment.date }
+    }
+
+    private func stars(_ rating: Double) -> String {
+        let half: String = rating.truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : ""
+        return String(repeating: "★", count: Int(rating)) + half
+    }
+
     private func words(_ post: Post) -> String {
         switch post.event.kind {
         case .finished: "Finished \(post.event.title) 🎉"
@@ -73,9 +103,9 @@ struct FeedView: View {
     }
 
     private func post(for post: Post) -> some View {
-        let reactions = everyone.compactMap { $0.reactions?[post.key] }
-        let comments = everyone.flatMap { person in (person.comments ?? []).filter { $0.on == post.key }.map { (person, $0) } }
-            .sorted { $0.1.date < $1.1.date }
+        let key: String = post.key
+        let reactions: [String] = everyone.compactMap { (person: Profile) -> String? in person.reactions?[key] }
+        let comments: [Reply] = replies(to: key)
         let isMine = post.person.member == me.member
         return VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 10) {
@@ -92,28 +122,35 @@ struct FeedView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(words(post)).font(.subheadline.bold())
-                    if let rating = post.event.rating { Text(String(repeating: "★", count: Int(rating)) + (rating.truncatingRemainder(dividingBy: 1) >= 0.5 ? "½" : "")).foregroundStyle(CoverColor.amber.color) }
+                    if let rating = post.event.rating { Text(stars(rating)).foregroundStyle(CoverColor.amber.color) }
                     if post.event.kind == .recommends, !isMine {
                         Button("Add to Up next") { add(post.event) }.buttonStyle(.glassProminent).controlSize(.small)
                     }
                 }
             }
-            ForEach(comments, id: \.1.id) { person, comment in
-                Text("\(person.member == me.member ? "You" : person.name): \(comment.text)").font(.subheadline)
+            ForEach(comments) { reply in
+                Text("\(reply.name): \(reply.comment.text)").font(.subheadline)
             }
-            HStack(spacing: 6) {
-                ForEach(["❤️", "👏", "🔥"], id: \.self) { emoji in
-                    let count = reactions.filter { $0 == emoji }.count
-                    Button(count > 0 ? "\(emoji) \(count)" : emoji) { together.react(emoji, to: post.event.id, of: post.person.member) }
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(me.reactions?[post.key] == emoji ? Color.sun : Pastel.soft, in: .capsule)
-                }
-                Button("Reply", systemImage: "bubble") { replying = post }.labelStyle(.iconOnly)
-                    .padding(.horizontal, 12).padding(.vertical, 6).background(Pastel.soft, in: .capsule)
-            }
-            .buttonStyle(.plain).font(.subheadline.bold())
+            buttons(post, reactions: reactions)
         }
         .panel()
+    }
+
+    private func buttons(_ post: Post, reactions: [String]) -> some View {
+        let mine: String? = me.reactions?[post.key]
+        return HStack(spacing: 6) {
+            ForEach(["❤️", "👏", "🔥"], id: \.self) { emoji in
+                let count: Int = reactions.filter { $0 == emoji }.count
+                let label: String = count > 0 ? "\(emoji) \(count)" : emoji
+                let ground: Color = mine == emoji ? Color.sun : Pastel.soft
+                Button(label) { together.react(emoji, to: post.event.id, of: post.person.member) }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(ground, in: .capsule)
+            }
+            Button("Reply", systemImage: "bubble") { replying = post }.labelStyle(.iconOnly)
+                .padding(.horizontal, 12).padding(.vertical, 6).background(Pastel.soft, in: .capsule)
+        }
+        .buttonStyle(.plain).font(.subheadline.bold())
     }
 
     private func add(_ event: Profile.Event) {

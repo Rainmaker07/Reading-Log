@@ -52,9 +52,11 @@ struct Portrait: View {
     var body: some View {
         let isToday = profile.day == Stats.dayKey(today, .current)
         let picture = profile.companion.flatMap(Companion.init(rawValue:)) ?? .cat
-        let layers = isToday ? (profile.layers ?? []).enumerated().map {
-            FillLayer(id: "\($0.offset)", color: CoverColor(rawValue: $0.element.color) ?? .tomato, top: $0.element.top)
-        } : []
+        let shared: [Profile.Layer] = isToday ? profile.layers ?? [] : []
+        var layers: [FillLayer] = []
+        for (i, layer) in shared.enumerated() {
+            layers.append(FillLayer(id: "\(i)", color: CoverColor(rawValue: layer.color) ?? .tomato, top: layer.top))
+        }
         CompanionView(companion: picture, layers: layers, detail: .glasses,
                       book: book ? CoverColor(rawValue: profile.color ?? 0) : nil, base: Color(hex: 0xFFF6DD))
             .frame(width: height * 0.9, height: height)
@@ -166,7 +168,6 @@ struct TogetherView: View {
 
     @ViewBuilder private func group(_ me: Profile) -> some View {
         let friends = together.friends
-        let todayKey = Stats.dayKey(today, .current)
         if let problem = together.problem {
             Label(problem, systemImage: "exclamationmark.icloud").font(.subheadline.weight(.semibold)).panel(padding: 12)
         }
@@ -178,18 +179,9 @@ struct TogetherView: View {
         }
 
         NavigationLink { ReadingRoomView() } label: {
+            let shown: [Profile] = [me] + Array(friends.prefix(friends.count > 2 ? 2 : 1))
             HStack(alignment: .top, spacing: 8) {
-                ForEach([me] + Array(friends.prefix(friends.count > 2 ? 2 : 1))) { person in
-                    VStack(spacing: 2) {
-                        Portrait(profile: person, today: today, height: friends.count > 1 ? 120 : 170)
-                        let total = person.day == todayKey ? person.total ?? 0 : 0
-                        Text(person.goal == nil ? "–" : "\(total)").font(.system(size: 38, weight: .heavy)).monospacedDigit()
-                        Text(person.member == me.member ? "You" : person.name).font(.subheadline.bold()).lineLimit(1)
-                        if let goal = person.goal { Text(total >= goal ? "full!" : "of \(goal) \(person.unit ?? "pages")").font(.footnote.weight(.semibold)) }
-                        if let streak = person.streak { Label(streak.of("day"), systemImage: "flame.fill").font(.footnote.bold()) }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
+                ForEach(shown) { person in summary(person, isMe: person.member == me.member, isSmall: friends.count > 1) }
             }
         }
         .buttonStyle(.plain)
@@ -203,31 +195,61 @@ struct TogetherView: View {
             }
             .frame(maxWidth: .infinity).panel()
         }
-        ForEach(friends) { friend in
-            let cheered = together.saved.cheers[friend.member] == todayKey
-            HStack(spacing: 8) {
-                Button(cheered ? "Cheered" : "👏 Cheer \(friend.name)") { together.cheer(friend.member, day: todayKey) }.disabled(cheered)
-                Button(together.isNudged(friend.member) ? "Nudged" : "📚 Nudge") { together.nudge(friend.member) }
-                    .disabled(together.isNudged(friend.member))
-                if friend.cheers[me.member] == todayKey { Text("cheered you 👏").font(.footnote.bold()) }
-            }
-            .buttonStyle(.glass)
-        }
+        ForEach(friends) { actions($0, me: me.member) }
 
         goalCard(me)
         buddyCard
         FeedView(me: me)
     }
 
+    private func summary(_ person: Profile, isMe: Bool, isSmall: Bool) -> some View {
+        let total: Int = person.day == Stats.dayKey(today, .current) ? person.total ?? 0 : 0
+        let number: String = person.goal == nil ? "–" : "\(total)"
+        let name: String = isMe ? "You" : person.name
+        return VStack(spacing: 2) {
+            Portrait(profile: person, today: today, height: isSmall ? 120 : 170)
+            Text(number).font(.system(size: 38, weight: .heavy)).monospacedDigit()
+            Text(name).font(.subheadline.bold()).lineLimit(1)
+            if let goal = person.goal {
+                let line: String = total >= goal ? "full!" : "of \(goal) \(person.unit ?? "pages")"
+                Text(line).font(.footnote.weight(.semibold))
+            }
+            if let streak = person.streak { Label(streak.of("day"), systemImage: "flame.fill").font(.footnote.bold()) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func actions(_ friend: Profile, me: String) -> some View {
+        let day: String = Stats.dayKey(today, .current)
+        let cheered = together.saved.cheers[friend.member] == day
+        let nudged = together.isNudged(friend.member)
+        let cheer: String = cheered ? "Cheered" : "👏 Cheer \(friend.name)"
+        return HStack(spacing: 8) {
+            Button(cheer) { together.cheer(friend.member, day: day) }.disabled(cheered)
+            Button(nudged ? "Nudged" : "📚 Nudge") { together.nudge(friend.member) }.disabled(nudged)
+            if friend.cheers[me] == day { Text("cheered you 👏").font(.footnote.bold()) }
+        }
+        .buttonStyle(.glass)
+    }
+
+    private struct Part { var name: String; var pages: Int; var color: Int }
+
+    private func parts(_ me: Profile, week: String) -> [Part] {
+        var all: [Part] = [Part(name: "You", pages: me.weekPages ?? 0, color: me.color ?? 0)]
+        for friend in together.friends {
+            // Numbers from an earlier week don't count towards this one.
+            let isCurrent = TogetherStore.weekKey(Stats.day(friend.day, .current) ?? .distantPast) == week
+            all.append(Part(name: friend.name, pages: isCurrent ? friend.weekPages ?? 0 : 0, color: friend.color ?? 2))
+        }
+        return all
+    }
+
     @ViewBuilder private func goalCard(_ me: Profile) -> some View {
         let week = TogetherStore.weekKey(today)
         if let shared = together.sharedGoal(week: week) {
-            let people: [(name: String, pages: Int, color: Int)] = [("You", me.weekPages ?? 0, me.color ?? 0)] + together.friends.map {
-                // Numbers from an earlier week don't count towards this one.
-                let isCurrent = TogetherStore.weekKey(Stats.day($0.day, .current) ?? .distantPast) == week
-                return ($0.name, isCurrent ? $0.weekPages ?? 0 : 0, $0.color ?? 2)
-            }
-            let sum = people.reduce(0) { $0 + $1.pages }
+            let people: [Part] = parts(me, week: week)
+            let sum: Int = people.reduce(0) { $0 + $1.pages }
+            let line: String = people.map { "\($0.name) \($0.pages)" }.joined(separator: " · ")
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("This week, together").font(.footnote.bold())
@@ -246,7 +268,7 @@ struct TogetherView: View {
                     .clipShape(.capsule)
                 }
                 .frame(height: 16)
-                Text(people.map { "\($0.name) \($0.pages)" }.joined(separator: " · ")).font(.subheadline.weight(.semibold))
+                Text(line).font(.subheadline.weight(.semibold))
                 Text(sum >= shared.pages ? "Done, together!" : "\(shared.pages - sum) to go").font(.subheadline)
                 Button("Change the goal") { goal = shared.pages; showGoal = true }.buttonStyle(.glass)
             }
