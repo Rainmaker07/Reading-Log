@@ -10,7 +10,7 @@ permissions:
 concurrency:
   group: android
   cancel-in-progress: false
-# Three jobs side by side, so nothing waits for the slow screen tests.
+# Three jobs side by side, so nothing waits for the slow screen tests. Then the testers get it.
 jobs:
   unit:
     name: Unit tests
@@ -102,3 +102,26 @@ jobs:
             android/app/build/reports
             android/app/build/outputs/connected_android_test_additional_output
           if-no-files-found: ignore
+  # Sends the build to the testers' phones, once everything has passed.
+  share:
+    name: Send to testers
+    needs: [unit, app, screens]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ReadingLog-apk
+      - name: Upload to Firebase App Distribution
+        env:
+          ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+        run: |
+          if [ -z "$ACCOUNT" ] || [ -z "$APP_ID" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set, so the testers were not sent this build"
+            exit 0
+          fi
+          printf '%s' "$ACCOUNT" > "$RUNNER_TEMP/account.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/account.json" npx --yes firebase-tools@14 appdistribution:distribute ReadingLog.apk \
+            --app "$APP_ID" --groups readers --release-notes "Build ${{ github.run_number }}"
+          echo "::notice::Build ${{ github.run_number }} sent to the testers"

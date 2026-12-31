@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -76,6 +77,7 @@ import kotlinx.coroutines.launch
 data class WhatsNew(val version: Int, val icon: ImageVector, val color: CoverColor, val title: String, val text: String) {
     companion object {
         val all = listOf(
+            WhatsNew(2, Icons.Filled.UnfoldMore, CoverColor.PLUM, "Switch books by cover", "The arrows beside your book on Today"),
             WhatsNew(1, Icons.Filled.Celebration, CoverColor.TOMATO, "Cheer and nudge animations", "See your friend's animal jump"),
             WhatsNew(1, Icons.Filled.Headphones, CoverColor.INK, "Audiobook symbols", "See who is listening"),
             WhatsNew(1, Icons.Filled.Photo, CoverColor.TEAL, "Covers in Together", "Real covers in the feed"),

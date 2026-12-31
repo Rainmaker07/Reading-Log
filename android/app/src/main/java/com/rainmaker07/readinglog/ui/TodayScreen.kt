@@ -26,9 +26,6 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -231,18 +228,8 @@ private fun BookRow(model: AppModel, theme: Theme) {
                 Text(current.placeText, style = MaterialTheme.typography.bodyMedium)
                 ProgressLine(current.progress)
             }
-            if (model.log.reading.size > 1) SwitchBook(model.log.reading) { id -> model.updateSettings { it.copy(currentBookId = id) } }
+            SwitchBook(model)
         }
     }
 }
 
-@Composable
-private fun SwitchBook(books: List<Book>, onPick: (String) -> Unit) {
-    var isOpen by remember { mutableStateOf(false) }
-    Box {
-        IconButton({ isOpen = true }) { Icon(Icons.Filled.UnfoldMore, "Switch book") }
-        DropdownMenu(isOpen, { isOpen = false }) {
-            for (book in books) DropdownMenuItem({ Text(book.title) }, { isOpen = false; onPick(book.id) })
-        }
-    }
-}
