@@ -101,6 +101,26 @@ final class ScreenTests: XCTestCase {
         app.buttons["sheetLook"].tap()
     }
 
+    /// Pictures of what plays after a nudge and a cheer. It was reported as not showing, so this only records
+    /// what happens and doesn't hold back a build.
+    func testNudgeAndCheerPlay() {
+        let app = launch()
+        XCTAssertTrue(app.tabBars.buttons["Together"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Together"].tap()
+        XCTAssertTrue(app.navigationBars["Together"].waitForExistence(timeout: 5))
+        sleep(4)
+        for (name, label) in [("nudge", "Nudge Alex"), ("cheer", "Cheer Alex")] {
+            let button = app.buttons[label]
+            guard button.waitForExistence(timeout: 5) else { snap("44-\(name)-no-button"); continue }
+            button.tap()
+            usleep(300_000)
+            snap("44-\(name)-1")
+            usleep(700_000)
+            snap("44-\(name)-2")
+            sleep(3)
+        }
+    }
+
     func testSessionToLog() {
         let app = launch()
         XCTAssertTrue(app.buttons["timer"].waitForExistence(timeout: 20))
