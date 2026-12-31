@@ -1,0 +1,8 @@
+# Lets Cloudflare deploy the worker straight from this repository.
+# `name` must be the worker's name in the Cloudflare dashboard.
+name = "reading-log-push"
+main = "push-worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Keeps the variables set in the dashboard. Secrets are always kept.
+keep_vars = true
