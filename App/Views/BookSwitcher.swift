@@ -2,14 +2,30 @@ import SwiftUI
 
 /// The books being read, large enough to tell apart by their covers.
 struct BookSwitcher: View {
-    /// The sheet wears the colours of the Today screen, solid so it stays readable.
+    /// Solid, the sheet wears the colours of the Today screen. See-through, it is the system's glass.
     let theme: Companion.Theme
     let books: [Book]
     let currentID: UUID?
     let pick: (UUID) -> Void
     let add: () -> Void
 
+    @AppStorage("seeThroughBookSheet") private var isSeeThrough = false
+
     var body: some View {
+        Group {
+            if isSeeThrough {
+                list
+            } else {
+                list
+                    .presentationBackground(theme.backdrop)
+                    .foregroundStyle(theme.lowerText)
+                    .preferredColorScheme(theme.isLowerDark ? .dark : .light)
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var list: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 10) {
@@ -22,14 +38,16 @@ struct BookSwitcher: View {
                 }
                 .padding(20)
             }
-            .background { theme.backdrop.ignoresSafeArea() }
+            .background { if !isSeeThrough { theme.backdrop.ignoresSafeArea() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(isSeeThrough ? "Solid" : "See-through") { isSeeThrough.toggle() }
+                        .accessibilityIdentifier("sheetLook")
+                }
+            }
             .navigationTitle("Reading now")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .presentationDetents([.medium, .large])
-        .presentationBackground(theme.backdrop)
-        .foregroundStyle(theme.lowerText)
-        .preferredColorScheme(theme.isLowerDark ? .dark : .light)
     }
 
     private func row(_ book: Book) -> some View {
@@ -48,7 +66,7 @@ struct BookSwitcher: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(14)
-            .background(theme.rowColor, in: .rect(cornerRadius: 24))
+            .background(isSeeThrough ? Color.primary.opacity(0.05) : theme.rowColor, in: .rect(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary, lineWidth: isCurrent ? 2.5 : 0))
             .contentShape(.rect)
         }

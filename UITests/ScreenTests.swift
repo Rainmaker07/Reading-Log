@@ -94,6 +94,11 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Add a book"].exists)
         sleep(1)
         snap("42-switch-book")
+        // The other look, and back again, as the choice is remembered.
+        app.buttons["sheetLook"].tap()
+        sleep(1)
+        snap("43-switch-book-see-through")
+        app.buttons["sheetLook"].tap()
     }
 
     func testSessionToLog() {
