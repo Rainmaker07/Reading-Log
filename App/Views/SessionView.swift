@@ -14,6 +14,8 @@ struct SessionView: View {
     @State private var confirmDiscard = false
     @State private var asksIfReading = false
     @State private var finished: Book?
+    @State private var rating: Book?
+    @State private var isRating = false
     @State private var saved = false
     @State private var justFinished: Book?
 
@@ -86,9 +88,13 @@ struct SessionView: View {
                 justFinished = done
             }
         }
-        .alert("You finished \(finished?.title ?? "your book")!", isPresented: Binding(get: { finished != nil }, set: { _ in })) {
-            Button("Put it on the shelf") { finished = nil; close() }
+        .finishedAlert($finished) { book in
+            isRating = true
+            rating = book
         }
+        // Leaves once the book is on the shelf, or once you are done rating it.
+        .onChange(of: finished == nil) { if finished == nil, !isRating { close() } }
+        .sheet(item: $rating, onDismiss: close) { BookPage(book: $0) }
         .onAppear { if finishRequested { finish() } else { askIfForgotten() } }
         .onChange(of: scenePhase) { if scenePhase == .active { askIfForgotten() } }
         .onChange(of: finishRequested) { if finishRequested { finish() } }

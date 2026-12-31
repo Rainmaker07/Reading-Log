@@ -121,7 +121,7 @@ struct WrappedView: View {
         case .topBook:
             if let topBook {
                 VStack(spacing: 22) {
-                    Text("The book you spent the most time in").font(.title2.bold()).multilineTextAlignment(.center)
+                    Text("The book you read the most").font(.title2.bold()).multilineTextAlignment(.center)
                     CoverView(book: topBook, width: 190)
                     VStack(spacing: 4) {
                         Text(topBook.title).font(.title.bold()).multilineTextAlignment(.center)
@@ -216,7 +216,7 @@ struct WrappedView: View {
             HStack(alignment: .top) {
                 number("\(finishes.count)", finishes.count == 1 ? "book" : "books")
                 if recap.pages > 0 { number(recap.pages.formatted(), "pages") }
-                if let time { number(time, "of reading") }
+                if let time { number(time, recap.readingSeconds == 0 ? "listening" : recap.listeningSeconds == 0 ? "reading" : "with books") }
             }
             HStack(alignment: .top) {
                 number("\(recap.daysRead)", recap.daysRead == 1 ? "day read" : "days read")

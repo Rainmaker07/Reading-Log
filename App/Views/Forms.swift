@@ -48,7 +48,7 @@ struct NoteFields: View {
     }
 }
 
-/// Up to five stars, set by tapping or sliding to the nearest half.
+/// Up to five stars. Tap a star for it and again for a half, or slide along them.
 struct StarRating: View {
     @Binding var rating: Double
     private static let size: CGFloat = 36, spacing: CGFloat = 6
@@ -56,7 +56,14 @@ struct StarRating: View {
     var body: some View {
         Stars(rating: rating, size: Self.size, spacing: Self.spacing)
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { slide in
+            .onTapGesture { place in
+                let star = Double(min(5, max(1, Int(place.x / (Self.size + Self.spacing)) + 1)))
+                // The same star again goes to a half, and once more takes the rating away.
+                rating = rating == star ? star - 0.5 : rating == star - 0.5 ? 0 : star
+            }
+            // Only sideways, so that scrolling past doesn't change anything.
+            .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { slide in
+                guard abs(slide.translation.width) > abs(slide.translation.height) else { return }
                 let star = slide.location.x / (Self.size + Self.spacing)
                 let new = min(5, max(0, (Double(star) * 2).rounded(.up) / 2))
                 if new != rating { rating = new }

@@ -126,9 +126,12 @@ struct Challenge: Codable, Equatable, Identifiable {
     static func presets(today: Date, calendar: Calendar = .current) -> [Challenge] {
         func later(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: today) ?? today }
         // Weekdays count from Sunday, which is 1.
-        let toSunday = (8 - calendar.component(.weekday, from: today)) % 7
+        let weekday = calendar.component(.weekday, from: today)
+        let toSunday = (8 - weekday) % 7
+        // Only the weekend counts, whenever it is started.
+        let toSaturday = weekday == 1 ? 0 : 7 - weekday
         return [
-            make("Weekend binge", .pages, 100, from: today, to: later(toSunday), calendar),
+            make("Weekend binge", .pages, 100, from: later(toSaturday), to: later(toSunday), calendar),
             make("Seven-day run", .run, 7, from: today, to: later(13), calendar),
             make("Chunkster", .chunk, 1, from: today, to: later(60), calendar),
             make("Mystery month", .genre, 2, genre: .mystery, from: today, to: later(30), calendar),

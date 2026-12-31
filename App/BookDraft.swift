@@ -138,6 +138,10 @@ extension BookDraft {
                 target.status = .finished
                 target.finishedAt = Date()
             }
+        case .stopped:
+            target.currentPage = page
+            if target.audioPosition / 60 != audioPosition / 60 { target.audioPosition = audioPosition }
+            target.finishedAt = nil
         case .wantToRead:
             target.finishedAt = nil
             if wasFinished {

@@ -43,6 +43,29 @@ extension View {
     func inkButton() -> some View { modifier(InkButton()) }
 }
 
+/// Looks for the others' news every so often while the screen is showing.
+private struct KeepsTogetherFresh: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isVisible = false
+
+    func body(content: Content) -> some View {
+        content
+            .refreshable { await TogetherStore.shared.refresh() }
+            .task(id: scenePhase == .active && isVisible) {
+                while scenePhase == .active, isVisible, !Task.isCancelled {
+                    await TogetherStore.shared.refresh()
+                    try? await Task.sleep(for: .seconds(20))
+                }
+            }
+            .onAppear { isVisible = true }
+            .onDisappear { isVisible = false }
+    }
+}
+
+extension View {
+    func keepsTogetherFresh() -> some View { modifier(KeepsTogetherFresh()) }
+}
+
 /// Headphones for an audiobook, a book for one that is read.
 struct FormatBadge: View {
     let isAudio: Bool

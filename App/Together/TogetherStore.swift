@@ -61,9 +61,10 @@ final class TogetherStore {
     /// False in builds made without a server to share through.
     static let isAvailable = Demo.isOn || (!TogetherSetup.project.isEmpty && !TogetherSetup.apiKey.isEmpty)
 
-    private(set) var saved: Saved { didSet { if saved != oldValue { persist() } } }
+    private(set) var saved: Saved { didSet { if saved != oldValue { revision += 1; persist() } } }
     private(set) var problem: String?
-    private(set) var isBusy = false
+    /// Counts changes, so that your own profile is only worked out again after one.
+    private(set) var revision = 0
     /// A code that arrived by link and has not been joined yet.
     var pendingCode: String?
     /// A notification was tapped, so Together should be shown.
@@ -74,6 +75,12 @@ final class TogetherStore {
     @ObservationIgnored private let transport: TogetherTransport
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    @ObservationIgnored private var running: Task<Void, Never>?
+    /// Something changed while a round was being sent, so another one follows.
+    @ObservationIgnored private var isStale = false
+    /// What the server has from this iPhone, so that the same thing isn't sent again.
+    @ObservationIgnored private var sent: (profile: Profile, push: String?, room: String)?
+    @ObservationIgnored private var cache: (revision: Int, minute: Int, session: SessionState?, profile: Profile)?
 
     init(transport: TogetherTransport = FirebaseTransport(), defaults: UserDefaults? = Demo.isOn ? nil : AppGroup.defaults) {
         self.transport = transport
@@ -110,6 +117,7 @@ final class TogetherStore {
         saved.name = name
         saved.code = code.text
         saved.friends = []
+        sent = nil
         Push.register()
         publishSoon()
     }
@@ -129,12 +137,14 @@ final class TogetherStore {
         fresh.picture = saved.picture
         fresh.color = saved.color
         saved = fresh
+        sent = nil
         problem = nil
     }
 
     // MARK: Telling and asking
 
     func publishSoon() {
+        revision += 1
         guard code != nil, Self.isAvailable, !Demo.isOn else { return }
         waiting?.cancel()
         waiting = Task {
@@ -145,16 +155,40 @@ final class TogetherStore {
     }
 
     /// Sends what is yours, then reads what is theirs.
+    /// Returns once everything changed before the call has been sent.
     func refresh(now: Date = Date()) async {
-        guard let code, Self.isAvailable, !Demo.isOn, !isBusy else { return }
-        isBusy = true
-        defer { isBusy = false }
+        guard Self.isAvailable, !Demo.isOn else { return }
+        if let running {
+            isStale = true
+            await running.value
+            return
+        }
+        let task = Task {
+            var time = now
+            repeat {
+                isStale = false
+                await exchange(now: time)
+                time = Date()
+            } while isStale
+            running = nil
+        }
+        running = task
+        await task.value
+    }
+
+    private func exchange(now: Date) async {
+        guard let code else { return }
         do {
             let member = try await transport.member()
             if saved.member != member { saved.member = member }
             updateReads()
             let mine = mine(now: now)
-            try await transport.save(code.seal(mine), member: member, room: code.room, push: push)
+            var unchanged = mine
+            unchanged.updated = .distantPast
+            if sent?.profile != unchanged || sent?.push != push || sent?.room != code.room {
+                try await transport.save(code.seal(mine), member: member, room: code.room, push: push)
+                sent = (unchanged, push, code.room)
+            }
             let others: [Profile] = try await transport.fetch(room: code.room).compactMap { entry in
                 guard entry.member != member, var profile = code.open(entry.data) else { return nil }
                 // Who wrote it is what the server says, not what the text says.
@@ -209,8 +243,9 @@ final class TogetherStore {
     private func send(_ kind: String, to: String? = nil) {
         guard let code, !Demo.isOn else { return }
         Task {
+            // What the notification is about has to be there before it arrives.
             await refresh()
-            await transport.notify(room: code.room, kind: kind, to: to, name: saved.name)
+            if problem == nil { await transport.notify(room: code.room, kind: kind, to: to, name: saved.name) }
         }
     }
 
@@ -332,7 +367,7 @@ final class TogetherStore {
         updateReads()
         let note = Profile.Note(at: saved.reads[buddy.id]?.percent ?? 0, text: String(text.prefix(500)),
                                 quote: String(quote.prefix(300)), date: Date())
-        change { $0.reads[buddy.id]?.notes.append(note) }
+        change { $0.reads[buddy.id]?.notes = Array((($0.reads[buddy.id]?.notes ?? []) + [note]).suffix(100)) }
         send("note")
     }
 
@@ -343,109 +378,14 @@ final class TogetherStore {
                      session: SessionManager.shared.state)
     }
 
-    var myProfile: Profile { mine(now: Date()) }
-
-    /// Only what the switches allow goes in.
-    static func profile(_ saved: Saved, context: ModelContext, settings: ReadingSettings, now: Date, calendar: Calendar = .current,
-                        session: SessionState? = nil) -> Profile {
-        let entries = (try? context.fetch(ReadingEntry.withBooks)) ?? []
-        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
-        let stats = Stats(entries: entries.map(\.info), settings: settings, calendar: calendar)
-        var profile = Profile(member: saved.member, name: saved.name, updated: now, day: Stats.dayKey(now, calendar), cheers: saved.cheers)
-        profile.color = saved.color
-        if saved.sharesPicture {
-            profile.companion = saved.picture.isEmpty ? settings.companion.rawValue : saved.picture
-            profile.layers = stats.layers(on: now).map { .init(color: $0.color.rawValue, top: $0.top) }
-            profile.total = stats.total(on: now)
-            profile.goal = stats.goal(on: now).amount
-            profile.unit = stats.goal(on: now).unit.rawValue
-        }
-        if saved.sharesStreak {
-            profile.streak = stats.streak(today: now)
-            profile.days = (0..<60).compactMap { calendar.date(byAdding: .day, value: -$0, to: now) }
-                .filter { !stats.entries(on: $0).isEmpty }.map { Stats.dayKey($0, calendar) }
-        }
-        if saved.sharesBook, let book = Store.currentBook(in: context, settings: settings) {
-            profile.bookTitle = book.title
-            profile.bookAuthor = book.author
-            profile.bookAudio = book.isAudio
-            profile.bookPercent = book.progress
-            profile.bookCover = book.coverData.flatMap { thumbnail($0) }
-            if let session, session.isRunning { profile.timerStart = session.clockStart }
-        }
-        if saved.sharesChallenges {
-            let infos = books.map { BookInfo($0, calendar: calendar) }
-            var goals: [Profile.Goal] = []
-            for challenge in settings.challenges {
-                let progress = challenge.progress(stats, books: infos)
-                if challenge.isOpen(progress, today: now, calendar: calendar) {
-                    goals.append(.init(name: challenge.name, done: progress.done, total: progress.total, color: challenge.color.rawValue))
-                }
-            }
-            profile.challenges = goals
-        }
-        if saved.sharesFinished {
-            let news = events(books, streak: saved.sharesStreak ? stats.streak(today: now) : 0, now: now, calendar) + saved.recommendations
-            profile.events = withBookDetails(news, books)
-        }
-        let week = weekKey(now, calendar)
-        profile.shared = saved.shared.flatMap { $0.week == week ? $0 : nil }
-        profile.weekPages = weekPages(stats, now: now)
-        profile.monthPages = entries.filter { calendar.isDate($0.date, equalTo: now, toGranularity: .month) }.reduce(0) { $0 + $1.pages }
-        profile.reactions = saved.reactions
-        profile.comments = saved.comments
-        profile.nudges = saved.nudges
-        profile.buddies = saved.buddies
-        profile.reads = saved.reads
+    /// Asked for on every redraw, so it is kept until something changes.
+    var myProfile: Profile {
+        let revision = revision, session = SessionManager.shared.state
+        let minute = Int(Date().timeIntervalSince1970 / 60)
+        if let cache, cache.revision == revision, cache.minute == minute, cache.session == session { return cache.profile }
+        let profile = mine(now: Date())
+        cache = (revision, minute, session, profile)
         return profile
-    }
-
-    /// Books finished or started lately. Reads from before a book was added are history, not news.
-    nonisolated static func events(_ books: [Book], streak: Int, now: Date, _ calendar: Calendar) -> [Profile.Event] {
-        var events: [Profile.Event] = []
-        for book in books {
-            if book.status == .finished, let done = book.finishedAt, now.timeIntervalSince(done) < 60 * 86_400,
-               done >= calendar.startOfDay(for: book.addedAt) {
-                events.append(.init(id: "f-\(book.id.uuidString)-\(Stats.dayKey(done, calendar))", kind: .finished, date: done,
-                                    title: book.title, author: book.author, color: book.colorRaw,
-                                    rating: book.rating > 0 ? book.rating : nil))
-            }
-            if book.status == .reading, !book.needsDetails, now.timeIntervalSince(book.addedAt) < 30 * 86_400 {
-                events.append(.init(id: "s-\(book.id.uuidString)", kind: .started, date: book.addedAt,
-                                    title: book.title, author: book.author, color: book.colorRaw))
-            }
-        }
-        if [7, 14, 30, 50, 100, 200, 365].contains(streak) {
-            events.append(.init(id: "k-\(streak)-\(Stats.dayKey(now, calendar))", kind: .streak, date: calendar.startOfDay(for: now), days: streak))
-        }
-        return Array(events.sorted { $0.date > $1.date }.prefix(30))
-    }
-
-    /// News says whether the book is listened to. The newest also carries its cover,
-    /// so that the others see it too. Only the newest, as everything shared has to stay small.
-    private static func withBookDetails(_ news: [Profile.Event], _ books: [Book]) -> [Profile.Event] {
-        let newest = Set(news.sorted { $0.date > $1.date }.prefix(12).map(\.id))
-        return news.map { event in
-            let same = books.filter { $0.title == event.title && $0.author == event.author }
-            guard let book = same.first(where: { $0.coverData != nil }) ?? same.first else { return event }
-            var event = event
-            event.audio = book.isAudio
-            if newest.contains(event.id), let data = book.coverData { event.cover = feedCovers[data] }
-            return event
-        }
-    }
-
-    /// Made once for each cover, as this is asked for often.
-    private nonisolated static let feedCovers = Memo<Data, Data?> { thumbnail($0, width: 120) }
-
-    private nonisolated static func thumbnail(_ data: Data, width: CGFloat = 60) -> Data? {
-        guard let image = UIImage(data: data), image.size.width > 0 else { return nil }
-        let size = CGSize(width: width, height: (width * image.size.height / image.size.width).rounded())
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
     }
 
     /// Days in a row that you and someone else both read.

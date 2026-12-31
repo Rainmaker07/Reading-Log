@@ -59,8 +59,6 @@ struct BookImport: Equatable {
 
     var source: String
     var items: [Item]
-    /// Books that were given up on, which have no shelf here.
-    var unfinished = 0
 
     init(_ text: String, calendar: Calendar = .current) throws {
         let table = CSV(text)
@@ -69,24 +67,26 @@ struct BookImport: Equatable {
         else { throw Problem.unknownFile }
     }
 
-    private init(source: String, _ table: CSV, _ calendar: Calendar, _ read: ([String: String], Calendar) -> Item?) {
+    private init(source: String, _ table: CSV, _ calendar: Calendar, _ read: ([String: String], Calendar) -> Item) {
         self.source = source
         var seen = Shelf(), items: [Item] = []
         for row in table.rows where !(row["title"] ?? "").isEmpty {
-            guard let item = read(row, calendar) else { unfinished += 1; continue }
+            var item = read(row, calendar)
+            // A date on a book that was given up on is not a finish.
+            if item.status == .stopped { item.finishes = [] }
             if seen.add(item.title, item.author, isbn: item.isbn) { items.append(item) }
         }
         self.items = items
     }
 
-    private static func goodreads(_ row: [String: String], _ calendar: Calendar) -> Item? {
+    private static func goodreads(_ row: [String: String], _ calendar: Calendar) -> Item {
         let finished = date(row["date read"], calendar)
         let status: BookStatus
         switch row["exclusive shelf"] ?? "" {
         case "read": status = .finished
         case "currently-reading": status = .reading
         case "to-read": status = .wantToRead
-        case let shelf where isGivenUp(shelf): return nil
+        case let shelf where isGivenUp(shelf): status = .stopped
         default: status = finished == nil ? .wantToRead : .finished
         }
         let binding = (row["binding"] ?? "").lowercased()
@@ -101,12 +101,12 @@ struct BookImport: Equatable {
         ["not-finish", "unfinished", "dnf", "abandon", "gave-up"].contains { shelf.contains($0) }
     }
 
-    private static func storyGraph(_ row: [String: String], _ calendar: Calendar) -> Item? {
+    private static func storyGraph(_ row: [String: String], _ calendar: Calendar) -> Item {
         let status: BookStatus
         switch row["read status"] ?? "" {
         case "read": status = .finished
         case "currently-reading": status = .reading
-        case "did-not-finish": return nil
+        case "did-not-finish": status = .stopped
         default: status = .wantToRead
         }
         // Each read is "start-end" or just the end, with commas between reads.

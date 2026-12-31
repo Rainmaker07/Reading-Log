@@ -32,6 +32,7 @@ struct EntryEditor: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Book.addedAt, order: .reverse) private var books: [Book]
+    @State private var confirmDelete = false
     @State private var draft: Draft
 
     init(_ kind: Kind) {
@@ -105,10 +106,14 @@ struct EntryEditor: View {
                     NoteFields(note: $draft.note, isQuote: $draft.isQuote, page: $draft.quotePage, hasPages: !isAudio)
                 }
                 if let entry {
-                    Button("Delete", role: .destructive) {
-                        dismiss()
-                        ReadingActions.deleteAfterClosing { ReadingActions.delete(entry, in: context) }
-                    }
+                    Button("Delete", role: .destructive) { confirmDelete = true }
+                        .confirmationDialog(isNote ? "Delete this note?" : "Delete this entry?", isPresented: $confirmDelete,
+                                            titleVisibility: .visible) {
+                            Button("Delete", role: .destructive) {
+                                dismiss()
+                                ReadingActions.deleteAfterClosing { ReadingActions.delete(entry, in: context) }
+                            }
+                        }
                 }
             }
             .navigationTitle(title)

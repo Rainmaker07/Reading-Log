@@ -40,6 +40,7 @@ struct ChallengesView: View {
     @Query private var books: [Book]
     @State private var showNew = false
     @State private var showBadges = false
+    @State private var givingUp: Challenge?
 
     var body: some View {
         let infos = books.map { BookInfo($0) }
@@ -54,9 +55,7 @@ struct ChallengesView: View {
                             .overlay(alignment: .topTrailing) {
                                 Menu {
                                     Text(challenge.ends)
-                                    Button("Give up", systemImage: "trash", role: .destructive) {
-                                        settings.value.challenges.removeAll { $0.id == challenge.id }
-                                    }
+                                    Button("Give up", systemImage: "trash", role: .destructive) { givingUp = challenge }
                                 } label: {
                                     Image(systemName: "ellipsis").font(.headline).frame(width: 44, height: 40).contentShape(.rect)
                                 }
@@ -79,6 +78,11 @@ struct ChallengesView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Challenges")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .confirmationDialog("Give up \(givingUp?.name ?? "this challenge")?",
+                                isPresented: Binding(get: { givingUp != nil }, set: { if !$0 { givingUp = nil } }),
+                                titleVisibility: .visible, presenting: givingUp) { challenge in
+                Button("Give up", role: .destructive) { settings.value.challenges.removeAll { $0.id == challenge.id } }
+            }
             .sheet(isPresented: $showNew) { NewChallengeView().closesForSession() }
             .sheet(isPresented: $showBadges) { BadgeShelf().closesForSession() }
         }

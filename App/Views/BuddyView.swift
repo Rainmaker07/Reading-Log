@@ -44,6 +44,7 @@ struct BuddyView: View {
         .pastel(Pastel.lilac, Pastel.lilacLow)
         .navigationTitle(buddy.title)
         .navigationBarTitleDisplayMode(.inline)
+        .keepsTogetherFresh()
     }
 
     private func percent(_ value: Double) -> String { "\(Int(value * 100))%" }
@@ -233,18 +234,27 @@ struct BuddyView: View {
     }
 }
 
-/// Saves when you press return, not on every letter.
+/// Saves when you are done with it, not on every letter.
 private struct FavouriteField: View {
     var text: String
     var save: (String) -> Void
     @State private var typed = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         TextField("Favourite character so far", text: $typed)
             .textFieldStyle(.roundedBorder)
-            .onAppear { typed = text }
-            .onSubmit { save(String(typed.prefix(60))) }
+            .focused($isFocused)
+            .onChange(of: text, initial: true) { typed = text }
+            .onChange(of: isFocused) { if !isFocused { commit() } }
+            .onDisappear(perform: commit)
+            .onSubmit(commit)
             .submitLabel(.done)
+    }
+
+    private func commit() {
+        let new = String(typed.prefix(60))
+        if new != text { save(new) }
     }
 }
 

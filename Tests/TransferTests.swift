@@ -31,8 +31,7 @@ final class ImportTests: XCTestCase {
     func testGoodreads() throws {
         let books = try BookImport(goodreads, calendar: utc)
         XCTAssertEqual(books.source, "Goodreads")
-        XCTAssertEqual(books.unfinished, 1)
-        XCTAssertEqual(books.items.map(\.status), [.finished, .reading, .wantToRead, .finished])
+        XCTAssertEqual(books.items.map(\.status), [.finished, .reading, .wantToRead, .stopped, .finished])
         let dune = books.items[0]
         XCTAssertEqual(dune.isbn, "9780441172719")
         XCTAssertEqual(dune.author, "Frank Herbert")
@@ -42,7 +41,7 @@ final class ImportTests: XCTestCase {
         XCTAssertEqual(dune.finishes, [at(2024, 3, 9)])
         XCTAssertTrue(books.items[1].isAudio)
         XCTAssertNil(books.items[1].isbn)
-        XCTAssertEqual(books.items[3].finishes, [], "Read, but nobody knows when")
+        XCTAssertEqual(books.items[4].finishes, [], "Read, but nobody knows when")
     }
 
     func testStoryGraph() throws {
@@ -54,14 +53,14 @@ final class ImportTests: XCTestCase {
         Kim,Rudyard Kipling,,,hardcover,read,2023/01/01,2022/07,,1,,,,,,,,No
         """, calendar: utc)
         XCTAssertEqual(books.source, "StoryGraph")
-        XCTAssertEqual(books.items.map(\.title), ["Emma", "Dracula", "Kim"])
+        XCTAssertEqual(books.items.map(\.title), ["Emma", "Dracula", "Ulysses", "Kim"])
+        XCTAssertEqual(books.items[2].status, .stopped)
         XCTAssertEqual(books.items[0].finishes, [at(2020, 2, 3), at(2024, 5, 6)])
         XCTAssertEqual(books.items[0].author, "Jane Austen")
         XCTAssertEqual(books.items[0].rating, 4.25)
         XCTAssertEqual(books.items[0].review, "Sharp")
         XCTAssertTrue(books.items[1].isAudio)
-        XCTAssertEqual(books.items[2].finishes, [at(2022, 7, 1)])
-        XCTAssertEqual(books.unfinished, 1)
+        XCTAssertEqual(books.items[3].finishes, [at(2022, 7, 1)])
     }
 
     func testTheSameBookWrittenDifferentlyIsTakenOnce() {
@@ -89,14 +88,14 @@ final class ImportTests: XCTestCase {
         context.insert(Book(title: "Dune", author: "Frank Herbert", totalPages: 600, color: .teal))
         let books = try BookImport(goodreads, calendar: utc)
         let new = books.new(in: context)
-        XCTAssertEqual(new.map(\.title), ["Emma", "Kim", "Walden"], "Dune is there already, without its series")
+        XCTAssertEqual(new.map(\.title), ["Emma", "Kim", "Ulysses", "Walden"], "Dune is there already, without its series")
         XCTAssertTrue(BookImport.add(new, to: context))
         XCTAssertEqual(books.new(in: context), [])
         let all = try context.fetch(FetchDescriptor<Book>())
-        XCTAssertEqual(all.count, 4)
+        XCTAssertEqual(all.count, 5)
         XCTAssertEqual(all.finishedHere(), 0, "Older reads must not unlock pictures")
         XCTAssertEqual(all.first { $0.title == "Walden" }?.progress, 1)
-        XCTAssertEqual(all.filter(\.needsDetails).count, 3)
+        XCTAssertEqual(all.filter(\.needsDetails).count, 4)
     }
 
     @MainActor

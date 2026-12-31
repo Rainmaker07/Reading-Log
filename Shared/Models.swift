@@ -3,12 +3,15 @@ import SwiftData
 
 enum BookStatus: String, CaseIterable, Codable, Identifiable {
     case reading, wantToRead, finished
+    /// Given up on, with the place kept.
+    case stopped
     var id: String { rawValue }
     var title: String {
         switch self {
         case .reading: "Reading now"
         case .wantToRead: "Up next"
         case .finished: "Finished"
+        case .stopped: "Didn't finish"
         }
     }
 }
@@ -110,6 +113,13 @@ final class Book {
         rereadFrom = now
         currentPage = 0
         audioPosition = 0
+    }
+
+    /// Gives up on it. The place is kept in case you come back.
+    func stop() {
+        status = .stopped
+        finishedAt = nil
+        targetDate = nil
     }
 
     /// Whether an entry moved the place the book is at now, rather than one from an earlier read.

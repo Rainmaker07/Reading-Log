@@ -93,6 +93,9 @@ final class ChallengeTests: XCTestCase {
         // 3 June 2026 is a Wednesday.
         XCTAssertEqual(Challenge.presets(today: day(3), calendar: utc)[0].to, "2026-06-07")
         XCTAssertEqual(Challenge.presets(today: day(7), calendar: utc)[0].to, "2026-06-07")
+        // Only the weekend counts, even when it is started earlier.
+        XCTAssertEqual(Challenge.presets(today: day(3), calendar: utc)[0].from, "2026-06-06")
+        XCTAssertEqual(Challenge.presets(today: day(7), calendar: utc)[0].from, "2026-06-07")
     }
 
     func testBadges() {

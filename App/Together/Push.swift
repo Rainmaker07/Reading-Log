@@ -28,6 +28,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         done()
     }
 
+    /// Shows them while the app is open too, and fetches what they are about.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if notification.request.content.userInfo["together"] != nil { Task { @MainActor in await TogetherStore.shared.refresh() } }
+        done([.banner, .list, .sound])
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         TogetherStore.shared.push = deviceToken.map { String(format: "%02x", $0) }.joined()
     }

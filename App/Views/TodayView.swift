@@ -234,11 +234,11 @@ struct TodayView: View {
 }
 
 extension View {
-    func finishedAlert(_ book: Binding<Book?>, rate: @escaping (Book) -> Void) -> some View {
+    func finishedAlert(_ book: Binding<Book?>, rate: ((Book) -> Void)?) -> some View {
         alert("You finished \(book.wrappedValue?.title ?? "your book")!",
               isPresented: Binding(get: { book.wrappedValue != nil }, set: { if !$0 { book.wrappedValue = nil } })) {
             Button("Put it on the shelf") {}
-            if let done = book.wrappedValue { Button("Rate it") { rate(done) } }
+            if let rate, let done = book.wrappedValue { Button("Rate it") { rate(done) } }
         } message: {
             Text("It now has its own spine on this year's shelf.")
         }

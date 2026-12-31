@@ -19,7 +19,7 @@ struct DataView: View {
     @State private var message: Message?
 
     private struct Message { var title: String; var text: String }
-    private struct Found { var source: String; var new: [BookImport.Item]; var known: Int; var unfinished: Int }
+    private struct Found { var source: String; var new: [BookImport.Item]; var known: Int }
 
     var body: some View {
         NavigationStack {
@@ -95,7 +95,7 @@ struct DataView: View {
             if choosing == .backup { backup = try Backup(data); return }
             let books = try BookImport(String(decoding: data, as: UTF8.self))
             let new = books.new(in: context)
-            let found = Found(source: books.source, new: new, known: books.items.count - new.count, unfinished: books.unfinished)
+            let found = Found(source: books.source, new: new, known: books.items.count - new.count)
             if new.isEmpty { message = Message(title: "Nothing new to add", text: summary(found)) } else { self.found = found }
         } catch { message = Message(title: "That file can't be used", text: error.localizedDescription) }
     }
@@ -104,10 +104,10 @@ struct DataView: View {
         func count(_ status: BookStatus) -> Int { found.new.filter { $0.status == status }.count }
         var lines: [String] = []
         if !found.new.isEmpty {
-            lines.append("From \(found.source): \(count(.finished)) finished, \(count(.reading)) reading now and \(count(.wantToRead)) up next.")
+            let given = count(.stopped) > 0 ? ", \(count(.stopped)) you didn't finish" : ""
+            lines.append("From \(found.source): \(count(.finished)) finished, \(count(.reading)) reading now, \(count(.wantToRead)) up next\(given).")
         }
         if found.known > 0 { lines.append("\(found.known.of("book")) already in your library.") }
-        if found.unfinished > 0 { lines.append("\(found.unfinished.of("book")) you didn't finish left out.") }
         return lines.isEmpty ? "The file has no books in it." : lines.joined(separator: "\n")
     }
 

@@ -14,6 +14,8 @@ struct BookPage: View {
     @State private var isReviewing = false
     @State private var editing: EntryEditor.Kind?
     @State private var showsAll = false
+    @State private var finished: Book?
+    @State private var justFinished: Book?
     /// Follows your finger, and is saved when you stop.
     @State private var rating: Double
 
@@ -30,7 +32,11 @@ struct BookPage: View {
             List {
                 header.listRowBackground(Color.clear).listRowSeparator(.hidden)
                 Section("Your thoughts") {
-                    StarRating(rating: $rating).frame(maxWidth: .infinity)
+                    VStack(spacing: 4) {
+                        StarRating(rating: $rating)
+                        Text("Tap a star again for a half.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
                     Button { isReviewing = true } label: {
                         Text(book.review.isEmpty ? "Write a review" : book.review)
                             .foregroundStyle(book.review.isEmpty ? Color.accentColor : .primary)
@@ -73,7 +79,11 @@ struct BookPage: View {
             .onDisappear(perform: saveRating)
         }
         .sheet(isPresented: $isEditing) { BookEditor(book: book, onDelete: { dismiss() }).closesForSession() }
-        .sheet(isPresented: $isLogging) { LogSheet(book: book, seconds: nil) { _ in }.closesForSession() }
+        .sheet(isPresented: $isLogging, onDismiss: { finished = justFinished; justFinished = nil }) {
+            LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
+        }
+        // The stars are right here, so there is nothing more to offer.
+        .finishedAlert($finished, rate: nil)
         .sheet(isPresented: $isReviewing) { ReviewEditor(book: book).closesForSession() }
         .sheet(item: $editing) { EntryEditor($0).closesForSession() }
     }
@@ -98,10 +108,18 @@ struct BookPage: View {
                         Button("Show on Today") { settings.value.currentBookID = book.id }.buttonStyle(.glass)
                     }
                 }
+                Button("Stop reading it", systemImage: "bookmark.slash") {
+                    book.stop()
+                    _ = ReadingActions.save(context)
+                }
+                .buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
             case .wantToRead:
                 Button("Start reading") { begin { book.status = .reading } }.buttonStyle(.glassProminent)
             case .finished:
                 Button("Read again", systemImage: "arrow.counterclockwise") { begin { book.readAgain() } }.buttonStyle(.glass)
+            case .stopped:
+                Text("Didn't finish · \(book.placeText)").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Button("Pick it up again") { begin { book.status = .reading } }.buttonStyle(.glass)
             }
         }
         .frame(maxWidth: .infinity)

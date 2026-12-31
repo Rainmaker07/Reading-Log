@@ -105,14 +105,14 @@ struct BookEditor: View {
             Picker("Shelf", selection: Binding(get: { draft.status }, set: { draft.move(to: $0) })) {
                 ForEach(BookStatus.allCases) { Text($0.title).tag($0) }
             }
-            if draft.status == .reading {
+            if draft.status == .reading || draft.status == .stopped {
                 if draft.format == .audio {
                     duration("Listened so far", $draft.placeHours, $draft.placeMinutes)
                 } else {
                     NumberRow(title: "Current page", value: $draft.currentPage)
                 }
-                Toggle("Finish by a date", isOn: $draft.hasTarget)
-                if draft.hasTarget {
+                if draft.status == .reading { Toggle("Finish by a date", isOn: $draft.hasTarget) }
+                if draft.status == .reading, draft.hasTarget {
                     DatePicker("Date", selection: $draft.target, displayedComponents: .date)
                     Text(dailyNeed)
                         .foregroundStyle(.secondary)

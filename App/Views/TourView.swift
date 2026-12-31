@@ -11,6 +11,8 @@ struct News {
     let text: String
 
     static let all: [News] = [
+        News(version: 3, symbol: "bookmark.slash.fill", color: .plum, title: "Didn't finish", text: "A shelf for books you gave up on"),
+        News(version: 3, symbol: "star.leadinghalf.filled", color: .amber, title: "Half stars", text: "Tap a star twice for a half"),
         News(version: 2, symbol: "books.vertical.fill", color: .plum, title: "Switch books by cover", text: "The arrows beside your book on Today"),
         News(version: 1, symbol: "party.popper.fill", color: .tomato, title: "Cheer and nudge animations", text: "See your friend's animal jump"),
         News(version: 1, symbol: "headphones", color: .ink, title: "Audiobook symbols", text: "See who is listening"),
@@ -174,7 +176,7 @@ struct TourView: View {
 
     private var logging: some View {
         layout("Log it your way", "Every page or minute colours your buddy.",
-               tags: [("timer", "Lock Screen timer"), ("percent", "Pages, minutes or %"), ("square.grid.2x2", "Widgets"), ("arrow.uturn.backward", "Quick buttons and undo"), ("star", "Ratings and quotes"), ("bell", "Daily reminder")]) {
+               tags: [("timer", "Lock Screen timer"), ("percent", "Pages, minutes or %"), ("square.grid.2x2", "Widgets"), ("arrow.uturn.backward", "Quick buttons and undo"), ("star", "Half stars and quotes"), ("bookmark.slash", "Didn't finish shelf"), ("bell", "Daily reminder")]) {
             buddy(.bear, [(.blue, 0.28), (.amber, 0.55)], book: .plum, height: 150)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("32").font(.system(size: 48, weight: .heavy))

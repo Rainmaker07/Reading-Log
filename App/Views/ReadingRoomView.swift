@@ -37,9 +37,10 @@ struct ReadingRoomView: View {
         .foregroundStyle(Color.ink)
         .pastel(Pastel.rose, Pastel.roseLow)
         .navigationTitle("Reading room")
+        .keepsTogetherFresh()
         .confirmationDialog("Recommend which book?", isPresented: isRecommending,
                             titleVisibility: .visible) {
-            ForEach(books.filter { $0.status != .wantToRead }.prefix(6)) { book in
+            ForEach(books.filter { $0.status == .reading || $0.status == .finished }.prefix(6)) { book in
                 Button(book.title) { if let recommending { together.recommend(book, to: recommending.member) } }
             }
         }
