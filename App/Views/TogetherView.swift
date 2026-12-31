@@ -66,7 +66,7 @@ struct Portrait: View {
         let isToday = profile.day == Stats.dayKey(today, .current)
         let picture = profile.companion.flatMap(Companion.init(rawValue:)) ?? .cat
         let layers: [FillLayer] = fill(isToday ? profile.layers ?? [] : [])
-        CompanionView(companion: picture, layers: layers, detail: .glasses,
+        CompanionView(companion: picture, layers: layers, detail: .full,
                       book: book ? CoverColor(rawValue: profile.color ?? 0) : nil, base: Color(hex: 0xFFF6DD))
             .frame(width: height * 0.9, height: height)
             .clipShape(.rect(cornerRadius: picture.kind == .scene ? 16 : 0))
@@ -161,7 +161,7 @@ struct TogetherView: View {
             HStack(spacing: 6) {
                 ForEach([CoverColor.tomato, .blue], id: \.self) { color in
                     CompanionView(companion: settings.value.companion, layers: [FillLayer(id: "a", color: color, top: 0.6)],
-                                  detail: .glasses, base: Color(hex: 0xFFF6DD))
+                                  detail: .full, base: Color(hex: 0xFFF6DD))
                         .frame(width: 90, height: 96)
                 }
             }
