@@ -76,6 +76,7 @@ fun ReadingRoomScreen(model: AppModel) = Bright {
                         Portrait(person, model.today, 170.dp, book = true)
                         Text(if (person.member == me.member) "You" else person.name, fontWeight = FontWeight.Bold)
                         person.bookTitle?.let {
+                            person.bookAudio?.let { isAudio -> FormatBadge(isAudio) }
                             Text(it, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2)
                             ProgressLine(person.bookPercent ?: 0.0)
                         }

@@ -9,6 +9,9 @@ import android.os.Build
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
@@ -160,6 +163,23 @@ private fun WhoButton(text: String, done: String, friends: List<Profile>, isOpen
                 DropdownMenuItem({ Text(friend.name) }, { isAsking = false; onPick(friend) }, enabled = isOpen(friend))
             }
         }
+    }
+}
+
+/** Headphones for an audiobook, a book for one that is read. */
+@Composable
+fun FormatBadge(isAudio: Boolean, modifier: Modifier = Modifier) {
+    Surface(modifier.semantics { contentDescription = if (isAudio) "Audiobook" else "Book" }, CircleShape, Ink) {
+        Text(if (isAudio) "🎧" else "📖", Modifier.padding(3.dp), fontSize = 11.sp)
+    }
+}
+
+/** Marks a cover with the book's format, where it is known. */
+@Composable
+private fun Formatted(isAudio: Boolean?, cover: @Composable () -> Unit) {
+    Box {
+        cover()
+        if (isAudio != null) FormatBadge(isAudio, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp))
     }
 }
 
@@ -352,8 +372,10 @@ private fun Group(model: AppModel) {
         Panel(onClick = { model.open(Screen.BuddyPage(buddy.id)) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val book = together.bookFor(buddy)
-                if (book != null) CoverView(book, model.covers, 44.dp)
-                else CoverView(buddy.title, buddy.author, CoverColor.of(buddy.color), null, 44.dp)
+                Formatted(book?.isAudio ?: buddy.audio) {
+                    if (book != null) CoverView(book, model.covers, 44.dp)
+                    else CoverView(buddy.title, buddy.author, CoverColor.of(buddy.color), cover(buddy.cover), 44.dp, buddy.audio == true)
+                }
                 Column {
                     Small("Buddy read", CoverColor.PLUM.color)
                     Heading(buddy.title)
@@ -414,7 +436,7 @@ private fun Feed(model: AppModel, me: Profile) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (item.kind != "streak") CoverView(item.title, item.author, CoverColor.of(item.color), null, 42.dp)
+                if (item.kind != "streak") NewsCover(model, item)
                 Column {
                     Text(words(item, isMine), fontWeight = FontWeight.Bold)
                     item.rating?.let { Text("★".repeat(it.toInt()) + if (it % 1 >= 0.5) "½" else "", color = CoverColor.AMBER.color) }
@@ -435,6 +457,18 @@ private fun Feed(model: AppModel, me: Profile) {
     }
     replying?.let { (key, member) ->
         AskText("Reply", "Say something", "Send", onDismiss = { replying = null }) { together.comment(it, key, member) }
+    }
+}
+
+@Composable
+private fun NewsCover(model: AppModel, item: News) {
+    // The cover that came with the news, or your own copy's if you have the book.
+    val sent = remember(item.cover) { cover(item.cover) }
+    val own = model.log.books.firstOrNull { it.cover != null && it.title.equals(item.title, ignoreCase = true) }
+    val isAudio = item.audio ?: model.log.books.firstOrNull { it.title.equals(item.title, ignoreCase = true) }?.isAudio
+    Formatted(isAudio) {
+        if (sent == null && own != null) CoverView(own, model.covers, 42.dp)
+        else CoverView(item.title, item.author, CoverColor.of(item.color), sent, 42.dp, isAudio == true)
     }
 }
 

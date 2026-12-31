@@ -32,6 +32,9 @@ data class GroupGoal(val pages: Int, val week: String, val setAt: Long)
 data class News(
     val id: String, val kind: String, val date: Long, val title: String = "", val author: String = "", val color: Int = 0,
     val rating: Double? = null, val days: Int? = null, val to: String? = null,
+    /** A small copy of the book's cover. */
+    val cover: String? = null,
+    val audio: Boolean? = null,
 )
 
 data class Comment(val on: String, val text: String, val date: Long, val id: String = UUID.randomUUID().toString())
@@ -39,6 +42,8 @@ data class Comment(val on: String, val text: String, val date: Long, val id: Str
 data class Buddy(
     val title: String, val author: String, val pages: Int, val color: Int, val started: Long,
     val weeks: Int, val strict: Boolean, val id: String = UUID.randomUUID().toString(),
+    val cover: String? = null,
+    val audio: Boolean? = null,
 )
 
 data class MarginNote(val at: Double, val text: String, val date: Long, val quote: String = "", val id: String = UUID.randomUUID().toString())
@@ -66,6 +71,7 @@ data class Profile(
     val streak: Int? = null,
     val bookTitle: String? = null,
     val bookAuthor: String? = null,
+    val bookAudio: Boolean? = null,
     val challenges: List<SharedGoal>? = null,
     val shared: GroupGoal? = null,
     val weekPages: Int? = null,
@@ -88,7 +94,7 @@ data class Profile(
         .put("companion", companion)
         .put("layers", layers?.let { all -> array(all) { JSONObject().put("color", it.color).put("top", it.top) } })
         .put("total", total).put("goal", goal).put("unit", unit).put("streak", streak)
-        .put("bookTitle", bookTitle).put("bookAuthor", bookAuthor)
+        .put("bookTitle", bookTitle).put("bookAuthor", bookAuthor).put("bookAudio", bookAudio)
         .put("challenges", challenges?.let { all -> array(all) { JSONObject().put("name", it.name).put("done", it.done).put("total", it.total).put("color", it.color) } })
         .put("shared", shared?.toJson()).put("weekPages", weekPages).put("cheers", JSONObject(cheers))
         .put("color", color).put("bookPercent", bookPercent).put("bookCover", bookCover)
@@ -108,7 +114,7 @@ data class Profile(
             day = json.getString("day"), companion = json.string("companion"),
             layers = json.optJSONArray("layers")?.objects { Layer(it.getInt("color"), it.getDouble("top")) },
             total = json.int("total"), goal = json.int("goal"), unit = json.string("unit"), streak = json.int("streak"),
-            bookTitle = json.string("bookTitle"), bookAuthor = json.string("bookAuthor"),
+            bookTitle = json.string("bookTitle"), bookAuthor = json.string("bookAuthor"), bookAudio = json.bool("bookAudio"),
             challenges = json.optJSONArray("challenges")?.objects { SharedGoal(it.getString("name"), it.getInt("done"), it.getInt("total"), it.getInt("color")) },
             shared = json.optJSONObject("shared")?.let(::groupGoal), weekPages = json.int("weekPages"),
             cheers = json.strings("cheers"), color = json.int("color"), bookPercent = json.double("bookPercent"),
@@ -128,20 +134,20 @@ fun GroupGoal.toJson(): JSONObject = JSONObject().put("pages", pages).put("week"
 fun groupGoal(it: JSONObject) = GroupGoal(it.getInt("pages"), it.getString("week"), millis(it.getDouble("setAt")))
 
 fun News.toJson(): JSONObject = JSONObject().put("id", id).put("kind", kind).put("date", swiftDate(date)).put("title", title)
-    .put("author", author).put("color", color).put("rating", rating).put("days", days).put("to", to)
+    .put("author", author).put("color", color).put("rating", rating).put("days", days).put("to", to).put("cover", cover).put("audio", audio)
 fun news(it: JSONObject) = News(
     it.getString("id"), it.getString("kind"), millis(it.getDouble("date")), it.optString("title"), it.optString("author"),
-    it.optInt("color"), it.double("rating"), it.int("days"), it.string("to"),
+    it.optInt("color"), it.double("rating"), it.int("days"), it.string("to"), it.string("cover"), it.bool("audio"),
 )
 
 fun Comment.toJson(): JSONObject = JSONObject().put("id", id).put("on", on).put("text", text).put("date", swiftDate(date))
 fun comment(it: JSONObject) = Comment(it.getString("on"), it.getString("text"), millis(it.getDouble("date")), it.getString("id"))
 
 fun Buddy.toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("author", author).put("pages", pages)
-    .put("color", color).put("started", swiftDate(started)).put("weeks", weeks).put("strict", strict)
+    .put("color", color).put("started", swiftDate(started)).put("weeks", weeks).put("strict", strict).put("cover", cover).put("audio", audio)
 fun buddy(it: JSONObject) = Buddy(
     it.getString("title"), it.getString("author"), it.getInt("pages"), it.getInt("color"), millis(it.getDouble("started")),
-    it.getInt("weeks"), it.getBoolean("strict"), it.getString("id"),
+    it.getInt("weeks"), it.getBoolean("strict"), it.getString("id"), it.string("cover"), it.bool("audio"),
 )
 
 fun BuddyRead.toJson(): JSONObject = JSONObject().put("percent", percent)
@@ -164,6 +170,7 @@ fun <T> JSONObject.map(key: String, make: (JSONObject, String) -> T): Map<String
     return inner.keys().asSequence().associateWith { make(inner, it) }
 }
 fun JSONObject.strings(key: String): Map<String, String> = map(key) { o, k -> o.getString(k) }
+fun JSONObject.bool(key: String): Boolean? = if (isNull(key)) null else getBoolean(key)
 fun JSONObject.string(key: String): String? = if (isNull(key)) null else getString(key)
 fun JSONObject.int(key: String): Int? = if (isNull(key)) null else getInt(key)
 fun JSONObject.double(key: String): Double? = if (isNull(key)) null else getDouble(key)

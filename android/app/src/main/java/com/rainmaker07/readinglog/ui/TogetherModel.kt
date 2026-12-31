@@ -293,7 +293,7 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         get() = buddies.firstOrNull { it.id !in saved.reads && System.currentTimeMillis() - it.started < 60 * 86_400_000L }
 
     fun startBuddy(book: Book, weeks: Int, strict: Boolean) {
-        val buddy = Buddy(book.title, book.author, book.totalPages, book.color.ordinal, System.currentTimeMillis(), weeks, strict)
+        val buddy = Buddy(book.title, book.author, book.totalPages, book.color.ordinal, System.currentTimeMillis(), weeks, strict, cover = thumbnail(book, 120), audio = book.isAudio)
         change { it.copy(buddies = (it.buddies + buddy).takeLast(10), reads = it.reads + (buddy.id to BuddyRead())) }
         updateReads()
         send("buddy")
@@ -359,13 +359,13 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
             unit = if (saved.sharesPicture) log.settings.unit.name.lowercase() else null,
             streak = if (saved.sharesStreak) stats.streak(today) else null,
             days = if (saved.sharesStreak) (0L until 60).map { today.minusDays(it) }.filter { it in stats.readDays }.map { it.toString() } else null,
-            bookTitle = book?.title, bookAuthor = book?.author, bookPercent = book?.progress,
+            bookTitle = book?.title, bookAuthor = book?.author, bookAudio = book?.isAudio, bookPercent = book?.progress,
             bookCover = book?.let { thumbnail(it) },
             timerStart = if (book != null && session != null && since != null) since - session.before else null,
             challenges = if (saved.sharesChallenges) log.settings.challenges.map { it to it.progress(stats, infos) }
                 .filter { it.first.isOpen(it.second, today) }
                 .map { SharedGoal(it.first.name, it.second.done, it.second.total, it.first.color.ordinal) } else null,
-            events = if (saved.sharesFinished) newsOf(log.books, if (saved.sharesStreak) stats.streak(today) else 0, now, today, zone) + saved.recommendations else null,
+            events = if (saved.sharesFinished) withBookDetails(newsOf(log.books, if (saved.sharesStreak) stats.streak(today) else 0, now, today, zone) + saved.recommendations) else null,
             shared = saved.shared?.takeIf { it.week == week },
             weekPages = (0L until 7).sumOf { d -> stats.entries(first.plusDays(d)).sumOf { it.pages } },
             monthPages = log.entries.filter { val d = it.date.toDay(zone); d.year == today.year && d.month == today.month }.sumOf { it.pages },
@@ -373,15 +373,29 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         )
     }
 
-    private var lastCover: Pair<String, String?>? = null
+    /**
+     * News says whether the book is listened to. The newest also carries its cover,
+     * so that the others see it too. Only the newest, as everything shared has to stay small.
+     */
+    private fun withBookDetails(news: List<News>): List<News> {
+        val newest = news.sortedByDescending { it.date }.take(12).map { it.id }.toSet()
+        return news.map { item ->
+            val same = model.log.books.filter { it.title == item.title && it.author == item.author }
+            val book = same.firstOrNull { it.cover != null } ?: same.firstOrNull()
+            if (book == null) item else item.copy(audio = book.isAudio, cover = if (item.id in newest) thumbnail(book, 120) else null)
+        }
+    }
 
-    /** A very small copy of the current book's cover. */
-    private fun thumbnail(book: Book): String? {
+    /** Made once for each cover and size, as this is asked for often. */
+    private val thumbnails = mutableMapOf<String, String>()
+
+    /** A very small copy of a book's cover. */
+    private fun thumbnail(book: Book, width: Int = 60): String? {
         val name = book.cover ?: return null
-        lastCover?.let { if (it.first == name) return it.second }
+        thumbnails["$width/$name"]?.let { return it }
         val image = model.covers.small(name) ?: return null
-        val small = Bitmap.createScaledBitmap(image, 60, maxOf(1, 60 * image.height / image.width), true)
+        val small = Bitmap.createScaledBitmap(image, width, maxOf(1, width * image.height / image.width), true)
         val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
-        return Base64.encodeToString(bytes, Base64.NO_WRAP).also { lastCover = name to it }
+        return Base64.encodeToString(bytes, Base64.NO_WRAP).also { thumbnails["$width/$name"] = it }
     }
 }
