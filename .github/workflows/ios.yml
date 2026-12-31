@@ -35,8 +35,9 @@ jobs:
       - name: Check for signing secrets
         if: env.READY != 'true'
         run: echo "::warning::TestFlight upload skipped. Add ASC_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID and APPLE_TEAM_ID as repository secrets."
+      # A commit with [no upload] in its message is built and tested, and goes to nobody.
       - name: Archive and upload to TestFlight
-        if: env.READY == 'true'
+        if: env.READY == 'true' && !contains(github.event.head_commit.message, '[no upload]')
         run: ci/testflight.sh
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
