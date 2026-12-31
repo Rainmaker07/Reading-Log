@@ -169,9 +169,13 @@ private fun Root(model: AppModel) {
             }
         }
     }
-    if (model.showTour && model.session == null) Tour(model, isReplay = false) { addBook ->
-        model.finishWelcome()
-        if (addBook) model.open(Screen.AddBook)
+    if (model.showTour && model.session == null) {
+        // Counts as seen once shown, so closing the app halfway doesn't bring it back.
+        LaunchedEffect(Unit) { model.rememberWelcome() }
+        Tour(model, isReplay = false) { addBook ->
+            model.finishWelcome()
+            if (addBook) model.open(Screen.AddBook)
+        }
     } else if (model.showNews) NewsCard(model)
     model.finished?.let { title ->
         Notice("You finished $title!", "It now has its own spine on this year's shelf.", "Put it on the shelf") { model.finished = null }

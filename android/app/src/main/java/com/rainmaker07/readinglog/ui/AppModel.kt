@@ -212,10 +212,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         screens.clear()
     }
 
-    /** The tour or the news has been seen. Not remembered for sample data. */
+    /** The tour or the news has been seen. */
     fun finishWelcome() {
         showTour = false
         showNews = false
+        rememberWelcome()
+    }
+
+    /** Not remembered for sample data. */
+    fun rememberWelcome() {
         if (database == null) return
         seenNews = WhatsNew.latest
         seen.edit().putBoolean("fullTourSeen", true).putInt("seenNews", WhatsNew.latest).apply()
