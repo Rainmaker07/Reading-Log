@@ -82,7 +82,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
     val coat: Int?
         get() = when (this) {
             MEERKAT -> 0xD99A4E
-            RED_\1ANDA -> 0xD4572E
+            RED_PANDA -> 0xD4572E
             LEMUR -> 0x8A93A3
             TOUCAN -> 0x2B2D42
             CHAMELEON -> 0x3BA55C
