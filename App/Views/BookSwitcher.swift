@@ -39,12 +39,6 @@ struct BookSwitcher: View {
                 .padding(20)
             }
             .background { if !isSeeThrough { theme.backdrop.ignoresSafeArea() } }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(isSeeThrough ? "Solid" : "See-through") { isSeeThrough.toggle() }
-                        .accessibilityIdentifier("sheetLook")
-                }
-            }
             .navigationTitle("Reading now")
             .navigationBarTitleDisplayMode(.inline)
         }

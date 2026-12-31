@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var editing: Book?
     @State private var showQuotes = false
     @State private var showData = false
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -35,6 +36,7 @@ struct LibraryView: View {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Quotes and notes", systemImage: "quote.opening") { showQuotes = true }
                     Button("Import and backup", systemImage: "arrow.up.arrow.down") { showData = true }
+                    Button("Settings", systemImage: "gearshape") { showSettings = true }
                 }
                 Button("Add a book", systemImage: "plus") { showAdd = true }
             }
@@ -42,6 +44,7 @@ struct LibraryView: View {
             .sheet(item: $editing) { BookPage(book: $0).closesForSession() }
             .sheet(isPresented: $showQuotes) { QuotesView().closesForSession() }
             .sheet(isPresented: $showData) { DataView().closesForSession() }
+            .sheet(isPresented: $showSettings) { SettingsView().closesForSession() }
         }
     }
 

@@ -94,11 +94,25 @@ final class ScreenTests: XCTestCase {
         XCTAssertTrue(app.buttons["Add a book"].exists)
         sleep(1)
         snap("42-switch-book")
-        // The other look, and back again, as the choice is remembered.
-        app.buttons["sheetLook"].tap()
+
+        // The other look, chosen as Settings would save it.
+        app.terminate()
+        app.launchArguments += ["-seeThroughBookSheet", "YES"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Switch book"].waitForExistence(timeout: 20))
+        app.buttons["Switch book"].tap()
+        XCTAssertTrue(app.navigationBars["Reading now"].waitForExistence(timeout: 5))
         sleep(1)
         snap("43-switch-book-see-through")
-        app.buttons["sheetLook"].tap()
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 20))
+        app.tabBars.buttons["Library"].tap()
+        app.buttons["More"].tap()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        snap("45-settings")
     }
 
     /// Pictures of what plays after a nudge and a cheer. It was reported as not showing, so this only records
