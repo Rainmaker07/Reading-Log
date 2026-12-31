@@ -74,16 +74,19 @@ struct CompanionGrid: View {
                               base: unlocked ? c.coat.map { Color(hex: $0) } : Color(.systemGray4))
                     .frame(height: 104)
                     .clipShape(.rect(cornerRadius: c.kind == .scene ? 16 : 0))
-                Text(c.title).font(.subheadline.bold())
+                Text(c.title).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                // Every tile keeps room for the longest hint and for progress, so that all are the same size.
                 Text(unlocked ? (selected ? "Chosen" : "Ready") : c.unlockHint)
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                if let progress {
-                    ProgressLine(value: Double(progress.done) / Double(progress.goal), color: .accentColor).padding(.horizontal, 8)
-                    Text(progress.text).font(.footnote.weight(.semibold))
+                    .lineLimit(3, reservesSpace: true).minimumScaleFactor(0.8)
+                VStack(spacing: 6) {
+                    ProgressLine(value: progress.map { Double($0.done) / Double($0.goal) } ?? 0, color: .accentColor).padding(.horizontal, 8)
+                    Text(progress?.text ?? " ").font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                 }
+                .opacity(progress == nil ? 0 : 1)
             }
             .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 176, alignment: .top)
+            .frame(maxWidth: .infinity, alignment: .top)
             .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 22))
             .overlay { if selected { RoundedRectangle(cornerRadius: 22).strokeBorder(Color.accentColor, lineWidth: 3) } }
             .contentShape(.rect)
