@@ -6,6 +6,8 @@ trap 'rm -f "$key"' EXIT
 (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
 auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 mkdir -p build
+# Makes room for the certificate this run is about to create.
+python3 ci/revoke_certificates.py "$key"
 # Running the same build again needs a higher number.
 number="$GITHUB_RUN_NUMBER"
 [ "${GITHUB_RUN_ATTEMPT:-1}" = 1 ] || number="$number.$GITHUB_RUN_ATTEMPT"
