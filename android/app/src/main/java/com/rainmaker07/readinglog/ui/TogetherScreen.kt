@@ -316,6 +316,14 @@ private fun Group(model: AppModel) {
         moment = Moment(true, me, friend)
     }
     moment?.let { MomentDialog(it, today) { moment = null } }
+    // Plays what friends have sent you, one after the other, while you are looking.
+    val isLooking = model.isInFront && model.screens.isEmpty()
+    LaunchedEffect(together.friends, isLooking, moment) {
+        if (moment != null || !isLooking) return@LaunchedEffect
+        val (friend, isNudge) = together.arrival() ?: return@LaunchedEffect
+        together.markPlayed(friend.member, isNudge)
+        moment = Moment(isNudge, friend, together.mine(), isIncoming = true)
+    }
 
     together.problem?.let { Panel { Small(it) } }
     for (friend in friends) if (friend.nudges[me.member]?.toDay(model.zone) == today) {

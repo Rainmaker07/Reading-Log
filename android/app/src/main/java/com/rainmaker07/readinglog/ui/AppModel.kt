@@ -1,5 +1,6 @@
 package com.rainmaker07.readinglog.ui
 
+import android.content.Context
 import android.app.Application
 import android.database.SQLException
 import android.net.Uri
@@ -82,6 +83,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val stats: Stats by derivedStateOf { log.stats(zone) }
 
     var tab by mutableStateOf(Tab.TODAY)
+    /** Whether the app is in front of someone. */
+    var isInFront by mutableStateOf(false)
+    private val seen = app.getSharedPreferences("app", Context.MODE_PRIVATE)
+    var seenNews by mutableStateOf(seen.getInt("seenNews", 0))
+        private set
+    var showTour by mutableStateOf(!seen.getBoolean("tourSeen", false))
+    var showNews by mutableStateOf(seen.getBoolean("tourSeen", false) && seenNews < WhatsNew.latest)
     val screens = mutableStateListOf<Screen>()
     /** Title of the book that was just finished. */
     var finished by mutableStateOf<String?>(null)
@@ -192,10 +200,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Shows sample data and saves nothing. Only for tests and screenshots. */
     fun showSample(sample: Log) {
         isWavy = false
+        showTour = false
+        showNews = false
         database = null
         log = sample
         session = null
         screens.clear()
+    }
+
+    /** The tour or the news has been seen. Not remembered for sample data. */
+    fun finishWelcome() {
+        showTour = false
+        showNews = false
+        if (database == null) return
+        seenNews = WhatsNew.latest
+        seen.edit().putBoolean("tourSeen", true).putInt("seenNews", WhatsNew.latest).apply()
     }
 
     /** Called when the app opens and at midnight. */

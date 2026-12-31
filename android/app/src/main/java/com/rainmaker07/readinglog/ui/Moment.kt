@@ -38,10 +38,11 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
- * What plays after a cheer or a nudge: your friend's animal jumps for joy,
- * or a book flies over from you and bumps it.
+ * What plays for a cheer or a nudge, for the one who sends it and the one who gets it:
+ * the receiver's animal jumps for joy, or a book flies over from the sender and bumps it.
+ * [isIncoming] is for one sent to you, rather than by you.
  */
-data class Moment(val isNudge: Boolean, val me: Profile, val friend: Profile)
+data class Moment(val isNudge: Boolean, val sender: Profile, val receiver: Profile, val isIncoming: Boolean = false)
 
 @Composable
 fun MomentDialog(moment: Moment, today: LocalDate, onDone: () -> Unit) {
@@ -66,25 +67,33 @@ private fun Stage(moment: Moment, today: LocalDate, t: Float) {
     val jumping = !isNudge && t > 0.1f && t < 0.8f
     val jump = if (jumping) abs(sin((t - 0.1f) * PI.toFloat() * 2 / 0.7f)) * 55 else 0f
     val tilt = if (isNudge) shake else if (jumping) sin(t * 14) * 5 else 0f
-    val name = moment.friend.name
+    val name = if (moment.isIncoming) moment.sender.name else moment.receiver.name
+    val words = when {
+        moment.isIncoming && isNudge -> "$name nudged you 📚"
+        moment.isIncoming -> "$name cheered you! 👏"
+        isNudge -> "$name has been nudged 📚"
+        else -> "Hooray, $name! 👏"
+    }
     Box(Modifier.size(300.dp, 330.dp)) {
-        At(85f, 150f) { Portrait(moment.me, today, 130.dp) }
-        At(215f + shake, 150f - jump) { Box(Modifier.rotate(tilt)) { Portrait(moment.friend, today, 130.dp) } }
-        At(85f, 235f) { Text("You", fontWeight = FontWeight.Bold) }
-        At(215f, 235f) { Text(name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        At(85f, 150f) { Portrait(moment.sender, today, 130.dp) }
+        At(215f + shake, 150f - jump) { Box(Modifier.rotate(tilt)) { Portrait(moment.receiver, today, 130.dp) } }
+        At(85f, 235f) { Name(if (moment.isIncoming) name else "You") }
+        At(215f, 235f) { Name(if (moment.isIncoming) "You" else name) }
         if (isNudge) FlyingBook(t) else Hearts(t)
         val from = if (isNudge) 0.5f else 0.35f
         if (t > from) At(150f, 285f, width = 280f) {
             Surface(Modifier.scale(pop((t - from) * 5)).semantics { liveRegion = LiveRegionMode.Polite }, CircleShape, Ink) {
                 Text(
-                    if (isNudge) "$name has been nudged 📚" else "Hooray, $name! 👏",
-                    Modifier.padding(horizontal = 18.dp, vertical = 11.dp), Color.White,
+                    words, Modifier.padding(horizontal = 18.dp, vertical = 11.dp), Color.White,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
 }
+
+@Composable
+private fun Name(text: String) = Text(text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Centres something on a point of the stage. */
 @Composable

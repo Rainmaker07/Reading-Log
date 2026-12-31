@@ -1,5 +1,12 @@
 package com.rainmaker07.readinglog.ui
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,11 +72,16 @@ import java.util.Locale
 
 @Composable
 fun GoalsScreen(model: AppModel) {
+    var isShowingTour by remember { mutableStateOf(false) }
+    if (isShowingTour) Dialog({ isShowingTour = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Tour(model, isReplay = true) { isShowingTour = false }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TabTitle("Goals") {
+            IconButton({ isShowingTour = true }) { Icon(Icons.Filled.QuestionMark, "How it works") }
             IconButton({
                 model.keepEarned()
                 model.open(Screen.EditGoals)

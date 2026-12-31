@@ -55,6 +55,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Test builds can open with sample data: the extra names a picture.
         if (BuildConfig.DEBUG) intent.getStringExtra("sample")?.let { model.showSample(SampleLog.make(it, intent.getBooleanExtra("audio", false))) }
+        if (BuildConfig.DEBUG) {
+            if (intent.getBooleanExtra("tour", false)) model.showTour = true
+            if (intent.getBooleanExtra("news", false)) model.showNews = true
+        }
         // Only on a fresh start, or coming back to the app would start the timer again.
         if (savedInstanceState == null) start(intent)
         setContent {
@@ -73,6 +77,11 @@ class MainActivity : ComponentActivity() {
 
     /** The Quick Settings tiles open the app with what to start. */
     private fun start(intent: Intent) {
+        // A tap on one of the group's notifications opens Together, where it plays.
+        if (intent.hasExtra("together")) {
+            model.screens.clear()
+            model.tab = Tab.TOGETHER
+        }
         when (intent.getStringExtra("start")) {
             "read" -> model.quickStart(isAudio = false)
             "listen" -> model.quickStart(isAudio = true)
@@ -83,6 +92,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         model.refreshDay()
         model.together.publishSoon()
+        model.isInFront = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        model.isInFront = false
     }
 }
 
@@ -153,6 +168,10 @@ private fun Root(model: AppModel) {
             }
         }
     }
+    if (model.showTour && model.session == null) Tour(model, isReplay = false) { addBook ->
+        model.finishWelcome()
+        if (addBook) model.open(Screen.AddBook)
+    } else if (model.showNews) NewsCard(model)
     model.finished?.let { title ->
         Notice("You finished $title!", "It now has its own spine on this year's shelf.", "Put it on the shelf") { model.finished = null }
     }

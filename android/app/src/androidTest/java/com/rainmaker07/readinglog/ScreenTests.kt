@@ -55,6 +55,30 @@ class ScreenTests {
         screen.waitUntil(5_000) { screen.onAllNodes(hasTestTag("total") and hasText(total)).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun tourAndNews() {
+        val context = instrumentation.targetContext
+        fun open(extra: String) = ActivityScenario.launch<MainActivity>(
+            Intent(context, MainActivity::class.java).putExtra("sample", "cat").putExtra(extra, true))
+        open("tour").use {
+            screen.onNodeWithText("Get started").assertIsDisplayed()
+            snap("40-tour-1")
+            screen.onNodeWithText("Get started").performClick()
+            for (page in 2..6) {
+                screen.waitForIdle()
+                snap("40-tour-$page")
+                screen.onNodeWithText("Next").performClick()
+            }
+            snap("40-tour-7")
+            screen.onNodeWithText("Start reading").performClick()
+            waitForTotal("32")
+        }
+        open("news").use {
+            snap("41-news")
+            screen.onNodeWithText("Got it").performClick()
+            waitForTotal("32")
+        }
+    }
+
     @Test fun loggingAndTabs() = withApp {
         waitForTotal("32")
         snap("01-today")

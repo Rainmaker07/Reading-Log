@@ -70,6 +70,8 @@ data class TogetherSaved(
     val reactions: Map<String, String> = emptyMap(),
     val comments: List<Comment> = emptyList(),
     val nudges: Map<String, Long> = emptyMap(),
+    /** The day each cheer or nudge from a friend was last played. */
+    val played: Map<String, String> = emptyMap(),
     val recommendations: List<News> = emptyList(),
     val buddies: List<Buddy> = emptyList(),
     val reads: Map<String, BuddyRead> = emptyMap(),
@@ -84,7 +86,7 @@ data class TogetherSaved(
         .put("sharesFinished", sharesFinished).put("shared", shared?.toJson()).put("cheers", JSONObject(cheers))
         .put("friends", array(friends) { it.toJson() }).put("picture", picture).put("color", color)
         .put("reactions", JSONObject(reactions)).put("comments", array(comments) { it.toJson() })
-        .put("nudges", JSONObject(nudges)).put("recommendations", array(recommendations) { it.toJson() })
+        .put("nudges", JSONObject(nudges)).put("played", JSONObject(played)).put("recommendations", array(recommendations) { it.toJson() })
         .put("buddies", array(buddies) { it.toJson() }).put("reads", JSONObject(reads.mapValues { it.value.toJson() }))
         .put("told", JSONArray(told.toList())).put("goalWeeks", JSONArray(goalWeeks.toList())).toString()
 
@@ -99,7 +101,7 @@ data class TogetherSaved(
                     json.optBoolean("sharesFinished", true), json.optJSONObject("shared")?.let(::groupGoal), json.strings("cheers"),
                     json.optJSONArray("friends")?.objects { Profile.of(it) }.orEmpty(), json.optString("picture"), json.optInt("color"),
                     json.strings("reactions"), json.optJSONArray("comments")?.objects(::comment).orEmpty(),
-                    json.map("nudges") { o, k -> o.getLong(k) }, json.optJSONArray("recommendations")?.objects(::news).orEmpty(),
+                    json.map("nudges") { o, k -> o.getLong(k) }, json.strings("played"), json.optJSONArray("recommendations")?.objects(::news).orEmpty(),
                     json.optJSONArray("buddies")?.objects(::buddy).orEmpty(), json.map("reads") { o, k -> read(o.getJSONObject(k)) },
                     json.optJSONArray("told")?.let { all -> List(all.length()) { all.getString(it) } }.orEmpty().toSet(),
                     json.optJSONArray("goalWeeks")?.let { all -> List(all.length()) { all.getString(it) } }.orEmpty().toSet(),
@@ -276,6 +278,19 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         change { it.copy(cheers = it.cheers + (member to model.today.toString())) }
         send("reaction", member)
     }
+
+    /** A cheer or nudge a friend sent you today that has not been played yet: who, and whether it is a nudge. */
+    fun arrival(): Pair<Profile, Boolean>? {
+        val day = model.today.toString()
+        for (friend in friends) {
+            if (friend.cheers[saved.member] == day && saved.played["cheer/${friend.member}"] != day) return friend to false
+            if (friend.nudges[saved.member]?.toDay(model.zone) == model.today && saved.played["nudge/${friend.member}"] != day) return friend to true
+        }
+        return null
+    }
+
+    fun markPlayed(member: String, isNudge: Boolean) =
+        keep(saved.copy(played = saved.played + ("${if (isNudge) "nudge" else "cheer"}/$member" to model.today.toString())))
 
     fun recommend(book: Book, member: String) {
         val item = News("r-${UUID.randomUUID()}", "recommends", System.currentTimeMillis(), book.title, book.author, book.color.ordinal, to = member)
