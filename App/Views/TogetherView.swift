@@ -121,6 +121,7 @@ struct TogetherView: View {
     @State private var showNewBuddy = false
     @State private var goal = 500
     @State private var isVisible = false
+    @State private var moment: Moment?
 
     var body: some View {
         NavigationStack {
@@ -140,6 +141,7 @@ struct TogetherView: View {
             .refreshable { await together.refresh() }
             .foregroundStyle(Color.ink)
             .pastel(.sun, Pastel.sunLow)
+            .overlay { if let moment { MomentView(moment: moment, today: today) { self.moment = nil }.id(moment.id) } }
             .navigationTitle("Together")
             .toolbar {
                 if together.code != nil {
@@ -292,6 +294,16 @@ struct TogetherView: View {
         }
     }
 
+    private func cheer(_ friend: Profile, day: String) {
+        together.cheer(friend.member, day: day)
+        moment = Moment(isNudge: false, me: together.myProfile, friend: friend)
+    }
+
+    private func nudge(_ friend: Profile) {
+        together.nudge(friend.member)
+        moment = Moment(isNudge: true, me: together.myProfile, friend: friend)
+    }
+
     /// As wide as it is allowed, so that buttons match.
     private func wide(_ text: String) -> some View {
         Text(text).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
@@ -299,14 +311,14 @@ struct TogetherView: View {
 
     private func cheerButton(_ friend: Profile, day: String) -> some View {
         let done = together.saved.cheers[friend.member] == day
-        return Button { together.cheer(friend.member, day: day) } label: { wide(done ? "Cheered" : "👏 Cheer") }
+        return Button { cheer(friend, day: day) } label: { wide(done ? "Cheered" : "👏 Cheer") }
             .disabled(done)
             .accessibilityLabel(done ? "Cheered \(friend.name)" : "Cheer \(friend.name)")
     }
 
     private func nudgeButton(_ friend: Profile) -> some View {
         let done = together.isNudged(friend.member)
-        return Button { together.nudge(friend.member) } label: { wide(done ? "Nudged" : "📚 Nudge") }
+        return Button { nudge(friend) } label: { wide(done ? "Nudged" : "📚 Nudge") }
             .disabled(done)
             .accessibilityLabel(done ? "Nudged \(friend.name)" : "Nudge \(friend.name)")
     }
@@ -315,7 +327,7 @@ struct TogetherView: View {
         let done = friends.allSatisfy { together.saved.cheers[$0.member] == day }
         return Menu {
             ForEach(friends) { friend in
-                Button(friend.name) { together.cheer(friend.member, day: day) }
+                Button(friend.name) { cheer(friend, day: day) }
                     .disabled(together.saved.cheers[friend.member] == day)
             }
         } label: { wide(done ? "Everyone cheered" : "👏 Cheer someone") }
@@ -326,7 +338,7 @@ struct TogetherView: View {
         let done = friends.allSatisfy { together.isNudged($0.member) }
         return Menu {
             ForEach(friends) { friend in
-                Button(friend.name) { together.nudge(friend.member) }.disabled(together.isNudged(friend.member))
+                Button(friend.name) { nudge(friend) }.disabled(together.isNudged(friend.member))
             }
         } label: { wide(done ? "Everyone nudged" : "📚 Nudge someone") }
             .disabled(done)

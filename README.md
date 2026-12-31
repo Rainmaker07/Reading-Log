@@ -34,5 +34,5 @@ Shares through Firebase, so iPhone and Android can be in one group. It needs set
 Without the first two secrets the app is built with reading together switched off, and the run says so.
 Each person's details are locked with the group's invite code before they leave the phone. Your own log stays on your phone and in its backup.
 
-Two people get an even Cheer and Nudge row; a bigger group gets buttons that ask who. Ten animals, from a meerkat to a narwhal, are earned only by reading with someone; the rules are in `Milestones`. News carries a small copy of the cover, and covers are marked with headphones or a book.
+Two people get an even Cheer and Nudge row; a bigger group gets buttons that ask who. Ten animals, from a meerkat to a narwhal, are earned only by reading with someone; the rules are in `Milestones`. News carries a small copy of the cover, and covers are marked with headphones or a book. A cheer makes the friend's animal jump, and a nudge throws a book at it.
 
