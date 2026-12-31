@@ -54,10 +54,28 @@ export default {
   },
 };
 
+// Apple refuses a sender whose token changes too often, so one is used for a while. It is good for an hour.
+let apple = null;
+
+function appleToken(env) {
+  const id = `${env.APPLE_TEAM_ID} ${env.APNS_KEY_ID}`;
+  if (!apple || apple.id !== id || now() - apple.made >= 2400) {
+    const made = now();
+    apple = {
+      id, made,
+      // The promise is kept, so that people being sent to at once share it.
+      token: sign({ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: env.APPLE_TEAM_ID, iat: made },
+        env.APNS_KEY, { name: 'ECDSA', namedCurve: 'P-256' }, { name: 'ECDSA', hash: 'SHA-256' }),
+    };
+    // A failure is not kept.
+    apple.token.catch(() => { apple = null; });
+  }
+  return apple.token;
+}
+
 async function sendApple(env, device, text) {
   if (!/^[0-9a-f]{64,200}$/i.test(device)) return false;
-  const jwt = await sign({ alg: 'ES256', kid: env.APNS_KEY_ID }, { iss: env.APPLE_TEAM_ID, iat: now() },
-    env.APNS_KEY, { name: 'ECDSA', namedCurve: 'P-256' }, { name: 'ECDSA', hash: 'SHA-256' });
+  const jwt = await appleToken(env);
   const reply = await fetch(`https://api.push.apple.com/3/device/${device}`, {
     method: 'POST',
     headers: { authorization: `bearer ${jwt}`, 'apns-topic': BUNDLE, 'apns-push-type': 'alert' },
