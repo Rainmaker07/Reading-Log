@@ -164,7 +164,7 @@ struct TourView: View {
                tags: [("magnifyingglass", "Search by title or ISBN"), ("globe", "Your language"), ("square.and.arrow.down", "Goodreads"), ("square.and.arrow.down", "StoryGraph"), ("headphones", "Audiobooks"), ("photo", "Pick a cover"), ("calendar.badge.clock", "Target date")]) {
             Label("Title, author or ISBN", systemImage: "magnifyingglass").font(.subheadline).foregroundStyle(Color.gray).panel()
             HStack(spacing: -8) {
-                cover("Middlemarch", "George Eliot", .tomato, width: 92).rotationEffect(.degrees(-7))
+                cover("Emma", "Jane Austen", .tomato, width: 92).rotationEffect(.degrees(-7))
                 cover("The Moonstone", "Wilkie Collins", .teal, width: 104).zIndex(1)
                 cover("North and South", "Elizabeth Gaskell", .plum, width: 92).rotationEffect(.degrees(7))
             }
