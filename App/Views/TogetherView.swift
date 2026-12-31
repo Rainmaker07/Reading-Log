@@ -195,12 +195,7 @@ struct TogetherView: View {
             Text("Pair streak: \(pair.of("day")) 🔥").font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        NavigationLink { ReadingRoomView() } label: {
-            let shown: [Profile] = [me] + Array(friends.prefix(friends.count > 2 ? 2 : 1))
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(shown) { person in summary(person, isMe: person.member == me.member, isSmall: friends.count > 1) }
-            }
-        }
+        NavigationLink { ReadingRoomView() } label: { everyone([me] + friends) }
         .buttonStyle(.plain)
         .accessibilityIdentifier("reading-room")
 
@@ -212,7 +207,7 @@ struct TogetherView: View {
             }
             .frame(maxWidth: .infinity).panel()
         }
-        ForEach(friends) { actions($0, me: me.member) }
+        actions(friends, me: me.member)
 
         goalCard(me)
         buddyCard
@@ -236,17 +231,80 @@ struct TogetherView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func actions(_ friend: Profile, me: String) -> some View {
-        let day: String = Stats.dayKey(today, .current)
-        let cheered = together.saved.cheers[friend.member] == day
-        let nudged = together.isNudged(friend.member)
-        let cheer: String = cheered ? "Cheered" : "👏 Cheer \(friend.name)"
-        return HStack(spacing: 8) {
-            Button(cheer) { together.cheer(friend.member, day: day) }.disabled(cheered)
-            Button(nudged ? "Nudged" : "📚 Nudge") { together.nudge(friend.member) }.disabled(nudged)
-            if friend.cheers[me] == day { Text("cheered you 👏").font(.footnote.bold()) }
+    /// Two of you stand side by side, and a bigger group in rows of three.
+    @ViewBuilder private func everyone(_ people: [Profile]) -> some View {
+        let me: String = people.first?.member ?? ""
+        if people.count > 2 {
+            let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(people) { person in summary(person, isMe: person.member == me, isSmall: true) }
+            }
+        } else {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(people) { person in summary(person, isMe: person.member == me, isSmall: false) }
+            }
         }
-        .buttonStyle(.glass)
+    }
+
+    /// Cheering and nudging: one even row for a friend, or two buttons that ask who.
+    @ViewBuilder private func actions(_ friends: [Profile], me: String) -> some View {
+        let day: String = Stats.dayKey(today, .current)
+        if friends.count == 1, let friend = friends.first {
+            HStack(spacing: 10) {
+                cheerButton(friend, day: day)
+                nudgeButton(friend)
+            }
+            .buttonStyle(.glass).controlSize(.large)
+        } else if friends.count > 1 {
+            VStack(spacing: 10) {
+                cheerMenu(friends, day: day)
+                nudgeMenu(friends)
+            }
+            .buttonStyle(.glass).controlSize(.large)
+        }
+        ForEach(friends.filter { $0.cheers[me] == day }) { friend in
+            Text("\(friend.name) cheered you 👏").font(.footnote.bold())
+        }
+    }
+
+    /// As wide as it is allowed, so that buttons match.
+    private func wide(_ text: String) -> some View {
+        Text(text).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
+    }
+
+    private func cheerButton(_ friend: Profile, day: String) -> some View {
+        let done = together.saved.cheers[friend.member] == day
+        return Button { together.cheer(friend.member, day: day) } label: { wide(done ? "Cheered" : "👏 Cheer") }
+            .disabled(done)
+            .accessibilityLabel(done ? "Cheered \(friend.name)" : "Cheer \(friend.name)")
+    }
+
+    private func nudgeButton(_ friend: Profile) -> some View {
+        let done = together.isNudged(friend.member)
+        return Button { together.nudge(friend.member) } label: { wide(done ? "Nudged" : "📚 Nudge") }
+            .disabled(done)
+            .accessibilityLabel(done ? "Nudged \(friend.name)" : "Nudge \(friend.name)")
+    }
+
+    private func cheerMenu(_ friends: [Profile], day: String) -> some View {
+        let done = friends.allSatisfy { together.saved.cheers[$0.member] == day }
+        return Menu {
+            ForEach(friends) { friend in
+                Button(friend.name) { together.cheer(friend.member, day: day) }
+                    .disabled(together.saved.cheers[friend.member] == day)
+            }
+        } label: { wide(done ? "Everyone cheered" : "👏 Cheer someone") }
+            .disabled(done)
+    }
+
+    private func nudgeMenu(_ friends: [Profile]) -> some View {
+        let done = friends.allSatisfy { together.isNudged($0.member) }
+        return Menu {
+            ForEach(friends) { friend in
+                Button(friend.name) { together.nudge(friend.member) }.disabled(together.isNudged(friend.member))
+            }
+        } label: { wide(done ? "Everyone nudged" : "📚 Nudge someone") }
+            .disabled(done)
     }
 
     private struct Part { var name: String; var pages: Int; var color: Int }
