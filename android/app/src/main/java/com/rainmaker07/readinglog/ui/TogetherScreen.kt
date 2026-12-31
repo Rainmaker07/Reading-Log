@@ -9,6 +9,14 @@ import android.os.Build
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.offset
@@ -72,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rainmaker07.readinglog.art.Outline
 import com.rainmaker07.readinglog.art.Detail
 import com.rainmaker07.readinglog.art.Ink
 import com.rainmaker07.readinglog.art.Kind
@@ -169,8 +178,21 @@ private fun WhoButton(text: String, done: String, friends: List<Profile>, isOpen
 /** Headphones for an audiobook, a book for one that is read. */
 @Composable
 fun FormatBadge(isAudio: Boolean, modifier: Modifier = Modifier) {
-    Surface(modifier.semantics { contentDescription = if (isAudio) "Audiobook" else "Book" }, CircleShape, Ink) {
-        Text(if (isAudio) "🎧" else "📖", Modifier.padding(3.dp), fontSize = 11.sp)
+    Canvas(modifier.size(20.dp).semantics { contentDescription = if (isAudio) "Audiobook" else "Book" }) {
+        drawCircle(Ink)
+        // Drawn on a grid of 24, in the middle of the circle.
+        val unit = size.width * 0.6f / 24
+        translate(size.width * 0.2f, size.height * 0.2f) {
+            scale(unit, unit, Offset.Zero) {
+                if (isAudio) {
+                    drawPath(Outline.parse("M4 15L4 12C4 7 8 4 12 4C16 4 20 7 20 12L20 15").path, Color.White, style = Stroke(2.6f, cap = StrokeCap.Round))
+                    for (x in listOf(3f, 16.5f)) drawRoundRect(Color.White, Offset(x, 14f), Size(4.5f, 7f), CornerRadius(2f))
+                } else {
+                    drawPath(Outline.parse("M11 6C8.5 4 5 4 2 5L2 19C5 18 8.5 18 11 20Z").path, Color.White)
+                    drawPath(Outline.parse("M13 6C15.5 4 19 4 22 5L22 19C19 18 15.5 18 13 20Z").path, Color.White)
+                }
+            }
+        }
     }
 }
 
