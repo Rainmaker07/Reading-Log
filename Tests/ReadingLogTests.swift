@@ -162,7 +162,7 @@ final class SettingsTests: XCTestCase {
 
 final class ArtTests: XCTestCase {
     func testEveryNewPictureHasArtwork() {
-        XCTAssertEqual(Companion.allCases.count, 37)
+        XCTAssertEqual(Companion.allCases.count, 47)
         for c in Companion.allCases where c.kind == .object { XCTAssertNotNil(Artwork.of(c), c.title) }
         for c in Companion.allCases {
             guard let art = Artwork.of(c) else { continue }

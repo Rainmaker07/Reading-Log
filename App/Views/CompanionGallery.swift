@@ -29,11 +29,11 @@ struct CompanionGrid: View {
     /// Worked out once, not again for every picture.
     @State private var earnedSoFar = (fullDays: 0, streak: 0, books: 0)
 
-    private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>) -> some View {
+    private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>, together: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                ForEach(Companion.allCases.filter { kinds.contains($0.kind) }) { tile($0, unlocked: open.contains($0)) }
+                ForEach(Companion.allCases.filter { kinds.contains($0.kind) && $0.isForTogether == together }) { tile($0, unlocked: open.contains($0)) }
             }
         }
     }
@@ -42,6 +42,7 @@ struct CompanionGrid: View {
         let open = settings.value.earned(stats, books: books)
         VStack(alignment: .leading, spacing: 28) {
             section("Creatures", [.creature], open)
+            section("From reading together", [.creature], open, together: true)
             section("Books", [.stack, .object], open)
             section("Scenes", [.scene], open)
         }
@@ -67,8 +68,10 @@ struct CompanionGrid: View {
             onPick()
         } label: {
             VStack(spacing: 6) {
-                CompanionView(companion: c, layers: unlocked ? sample(c) : [],
-                              detail: unlocked ? .full : .none, base: unlocked ? nil : Color(.systemGray4))
+                // The Together animals are shown off in their own colours.
+                CompanionView(companion: c, layers: unlocked && c.coat == nil ? sample(c) : [],
+                              detail: unlocked ? .full : .none,
+                              base: unlocked ? c.coat.map { Color(hex: $0) } : Color(.systemGray4))
                     .frame(height: 104)
                     .clipShape(.rect(cornerRadius: c.kind == .scene ? 16 : 0))
                 Text(c.title).font(.subheadline.bold())

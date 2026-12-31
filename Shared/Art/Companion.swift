@@ -5,13 +5,15 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
     case cat, bear, owl, rabbit, mouse, penguin, fox, frog
     case dog, capybara, panda, koala, elephant, giraffe, lion, hedgehog
     case raccoon, sloth, pig, sheep, duck, axolotl, dragon
+    /// Earned only by reading with someone.
+    case meerkat, redPanda, lemur, toucan, chameleon, okapi, quokka, fennec, pangolin, narwhal
     case stack
     case openBook, bookshelf, inkwell, typewriter, tea
     case hills, sea, city
     case desert, reef, winter, space, balloons
 
     enum Kind { case creature, stack, object, scene }
-    enum Unlock: Equatable { case free, fullDays(Int), streak(Int), books(Int) }
+    enum Unlock: Equatable { case free, fullDays(Int), streak(Int), books(Int), together(String) }
 
     struct Theme {
         var ground: Color
@@ -37,6 +39,9 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .stack: "Paper stack"
         case .hills: "Hills"
+        case .redPanda: "Red panda"
+        case .lemur: "Ring-tailed lemur"
+        case .fennec: "Fennec fox"
         case .sea: "Seaside"
         case .reef: "Coral reef"
         case .openBook: "Open book"
@@ -85,6 +90,37 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .city: .books(5)
         case .frog: .fullDays(10)
         case .fox: .books(10)
+        case .meerkat: .together("Be in a group with someone")
+        case .redPanda: .together("Start a buddy read")
+        case .lemur: .together("Read on the same day as them, 5 times")
+        case .toucan: .together("Write 10 buddy-read notes")
+        case .chameleon: .together("Finish a book they finished")
+        case .okapi: .together("Hit the group goal 4 weeks")
+        case .quokka: .together("Send 10 reactions")
+        case .fennec: .together("Both read 7 days in a row")
+        case .pangolin: .together("Hit the group goal once")
+        case .narwhal: .together("Finish 3 buddy reads")
+        }
+    }
+
+    var isForTogether: Bool {
+        if case .together = unlock { true } else { false }
+    }
+
+    /// The animal's own colour, to show it off in the gallery.
+    var coat: UInt32? {
+        switch self {
+        case .meerkat: 0xD99A4E
+        case .redPanda: 0xD4572E
+        case .lemur: 0x8A93A3
+        case .toucan: 0x2B2D42
+        case .chameleon: 0x3BA55C
+        case .okapi: 0x6B3426
+        case .quokka: 0xA9743F
+        case .fennec: 0xE0B25E
+        case .pangolin: 0xB0703A
+        case .narwhal: 0x4A90B8
+        default: nil
         }
     }
 
@@ -94,6 +130,7 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fullDays(let n): "Meet your goal on \(n) days"
         case .streak(let n): "Read \(n) days in a row"
         case .books(let n): "Finish " + n.of("book")
+        case .together(let hint): hint
         }
     }
 
@@ -101,7 +138,7 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
     func progress(fullDays: Int, longestStreak: Int, books: Int) -> (done: Int, goal: Int, text: String)? {
         let (done, goal, noun): (Int, Int, String)
         switch unlock {
-        case .free: return nil
+        case .free, .together: return nil
         case .fullDays(let n): (done, goal, noun) = (fullDays, n, "day")
         case .streak(let n): (done, goal, noun) = (longestStreak, n, "day")
         case .books(let n): (done, goal, noun) = (books, n, "book")
@@ -115,6 +152,8 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fullDays(let n): fullDays >= n
         case .streak(let n): longestStreak >= n
         case .books(let n): books >= n
+        // Given out by Together, then kept in the settings.
+        case .together: false
         }
     }
 
@@ -128,6 +167,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .penguin: Theme(ground: Color(hex: 0xBDE7EE), lower: Color(hex: 0xFFFFFF))
         case .fox: Theme(ground: Color(hex: 0xBFE3A0), lower: Color(hex: 0xA3D27F))
         case .frog: Theme(ground: Color(hex: 0xF9A897), lower: Color(hex: 0xF4907C))
+        case .meerkat: Theme(ground: Color(hex: 0xFFD9A0), lower: Color(hex: 0xFBC578))
+        case .redPanda: Theme(ground: Color(hex: 0xBFE3A0), lower: Color(hex: 0xA3D27F))
+        case .lemur: Theme(ground: Color(hex: 0xD8C8F2), lower: Color(hex: 0xC3AFE8))
+        case .toucan: Theme(ground: Color(hex: 0xBDE7EE), lower: Color(hex: 0x9BD6E0))
+        case .chameleon: Theme(ground: Color(hex: 0xFFE08A), lower: Color(hex: 0xF9CE5E))
+        case .okapi: Theme(ground: Color(hex: 0xC4E3C8), lower: Color(hex: 0xA8D3AE))
+        case .quokka: Theme(ground: Color(hex: 0xB8DDF5), lower: Color(hex: 0x93CBEF))
+        case .fennec: Theme(ground: Color(hex: 0xF6D3B0), lower: Color(hex: 0xEDBB8B))
+        case .pangolin: Theme(ground: Color(hex: 0xBDE7D8), lower: Color(hex: 0x9DD6C2))
+        case .narwhal: Theme(ground: Color(hex: 0xCFC3F0), lower: Color(hex: 0xB7A7E6))
         case .stack: Theme(ground: Color(hex: 0xFF7A5F), lower: Color(hex: 0x8F2413), lowerText: .white)
         case .hills: Theme(ground: .white, lower: Color(hex: 0x0B4B4A), lowerText: .white)
         case .sea: Theme(ground: .white, lower: Color(hex: 0x7A5A2B), lowerText: .white)
@@ -173,6 +222,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .rabbit: CGRect(x: 0, y: -46, width: 300, height: 386)
         case .cat, .mouse: CGRect(x: 0, y: 0, width: 320, height: 340)
         case .fox: CGRect(x: 0, y: 0, width: 334, height: 348)
+        case .meerkat: CGRect(x: 0, y: 0, width: 305, height: 340)
+        case .redPanda: CGRect(x: 0, y: 0, width: 314, height: 340)
+        case .lemur: CGRect(x: 0, y: 0, width: 316, height: 340)
+        case .toucan: CGRect(x: 0, y: 0, width: 300, height: 359)
+        case .chameleon: CGRect(x: 0, y: 0, width: 315, height: 340)
+        case .okapi: CGRect(x: 0, y: -4, width: 300, height: 344)
+        case .quokka: CGRect(x: 0, y: 0, width: 314, height: 340)
+        case .fennec: CGRect(x: 0, y: -28, width: 315, height: 368)
+        case .pangolin: CGRect(x: 0, y: 0, width: 323, height: 340)
+        case .narwhal: CGRect(x: 0, y: -42, width: 323, height: 382)
         case .stack: CGRect(x: 0, y: 0, width: 300, height: 330)
         case .hills, .sea, .city, .desert, .reef, .winter, .space, .balloons: CGRect(x: 0, y: 0, width: 390, height: 500)
         case .dog, .bookshelf, .typewriter, .tea: CGRect(x: 0, y: 0, width: 320, height: 340)

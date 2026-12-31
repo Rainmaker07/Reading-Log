@@ -30,6 +30,8 @@ final class TogetherStore {
         var reads: [String: Profile.Read] = [:]
         /// Events the group has been notified of.
         var told: Set<String> = []
+        /// Weeks in which the group reached its page goal.
+        var goalWeeks: Set<String> = []
 
         init() {}
 
@@ -47,7 +49,7 @@ final class TogetherStore {
             try read(.cheers, &cheers); try read(.friends, &friends); try read(.picture, &picture); try read(.color, &color)
             try read(.reactions, &reactions); try read(.comments, &comments); try read(.nudges, &nudges)
             try read(.recommendations, &recommendations); try read(.buddies, &buddies); try read(.reads, &reads)
-            try read(.told, &told)
+            try read(.told, &told); try read(.goalWeeks, &goalWeeks)
         }
     }
 
@@ -157,10 +159,30 @@ final class TogetherStore {
             guard code == self.code else { return }
             saved.friends = others
             problem = nil
+            unlockAnimals(mine, now: now)
             await tell(mine, now: now)
         } catch {
             problem = "Couldn't reach your group. It will try again."
         }
+    }
+
+    /// Animals that reading together has earned stay earned.
+    private func unlockAnimals(_ mine: Profile, now: Date) {
+        guard !saved.friends.isEmpty else { return }
+        let week = Self.weekKey(now)
+        if let goal = sharedGoal(week: week) {
+            let theirs = saved.friends.filter { Self.weekKey($0.updated) == week }.reduce(0) { $0 + ($1.weekPages ?? 0) }
+            if (mine.weekPages ?? 0) + theirs >= goal.pages { saved.goalWeeks.insert(week) }
+        }
+        let calendar = Calendar.current
+        let entries = (try? Store.container.mainContext.fetch(ReadingEntry.withBooks)) ?? []
+        let books = (try? Store.container.mainContext.fetch(FetchDescriptor<Book>())) ?? []
+        let myDays = Array(Set(entries.map { Stats.dayKey($0.date, calendar) }))
+        let finished = Self.events(books, streak: 0, now: now, calendar).filter { $0.kind == .finished }.map(\.title)
+        let earned = Milestones.earned(me: saved.member, friends: saved.friends, reactions: saved.reactions, buddies: buddies,
+                                       reads: saved.reads, myDays: myDays, finished: finished, goalWeeks: saved.goalWeeks.count, today: now)
+        let new = Set(earned.map(\.rawValue)).subtracting(SettingsStore.shared.value.unlocked)
+        if !new.isEmpty { SettingsStore.shared.value.unlocked.formUnion(new) }
     }
 
     /// Notifies the others once of a book that was just finished or started.

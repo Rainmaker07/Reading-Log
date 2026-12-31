@@ -346,7 +346,7 @@ struct InviteView: View {
                                                          set: { new in together.change { $0.name = String(new.prefix(30)) } }))
                     Picker("Your picture", selection: binding(\.picture)) {
                         Text("Same as Today").tag("")
-                        ForEach(Companion.allCases.filter { $0.kind == .creature }, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                        ForEach(Companion.allCases.filter { $0.kind == .creature && (!$0.isForTogether || settings.value.unlocked.contains($0.rawValue)) }, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     }
                     Picker("Your colour", selection: binding(\.color)) {
                         ForEach(CoverColor.allCases) { Text($0.name).tag($0.rawValue) }

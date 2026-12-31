@@ -261,3 +261,19 @@ final class PercentAndLanguageTests: XCTestCase {
         XCTAssertEqual(SearchLanguage.any.filter(books).count, 2)
     }
 }
+
+final class MilestoneTests: XCTestCase {
+    func testAnimalsAreEarnedByReadingWithSomeone() {
+        let day = "2026-12-01"
+        var friend = Profile(member: "a", name: "A", updated: Date(), day: day)
+        func earned(_ friends: [Profile], finished: [String] = [], weeks: Int = 0) -> Set<Companion> {
+            Milestones.earned(me: "me", friends: friends, reactions: [:], buddies: [], reads: [:], myDays: [], finished: finished,
+                              goalWeeks: weeks, today: Date())
+        }
+        XCTAssertEqual(earned([], weeks: 9), [])
+        XCTAssertEqual(earned([friend]), [.meerkat])
+        friend.events = [.init(id: "f", kind: .finished, date: Date(), title: "Emma")]
+        XCTAssertEqual(earned([friend], finished: ["emma"], weeks: 4), [.meerkat, .chameleon, .pangolin, .okapi])
+        XCTAssertFalse(Companion.meerkat.isUnlocked(fullDays: 999, longestStreak: 999, books: 999))
+    }
+}
