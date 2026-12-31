@@ -15,6 +15,9 @@ struct TodayView: View {
     @State private var showStreak = false
     @State private var logging: Book?
     @State private var showAdd = false
+    @State private var showBooks = false
+    /// Set in the book sheet, and acted on once that has closed.
+    @State private var wantsAdd = false
     @State private var finished: Book?
     @State private var justFinished: Book?
     @State private var rating: Book?
@@ -69,6 +72,16 @@ struct TodayView: View {
             LogSheet(book: book, seconds: nil) { justFinished = $0 }.closesForSession()
         }
         .sheet(item: $rating) { BookPage(book: $0).closesForSession() }
+        .sheet(isPresented: $showBooks, onDismiss: { showAdd = wantsAdd; wantsAdd = false }) {
+            BookSwitcher(books: reading, currentID: current?.id) {
+                settings.value.currentBookID = $0
+                showBooks = false
+            } add: {
+                wantsAdd = true
+                showBooks = false
+            }
+            .closesForSession()
+        }
         .finishedAlert($finished) { rating = $0 }
         .onChange(of: total) { old, new in
             if old < settings.value.dailyGoal, new >= settings.value.dailyGoal { celebration += 1 }
@@ -194,16 +207,12 @@ struct TodayView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("Set where you are up to")
                     .accessibilityIdentifier("currentBook")
-                    if reading.count > 1 {
-                        Menu {
-                            Picker("Book", selection: Binding(get: { current.id }, set: { settings.value.currentBookID = $0 })) {
-                                ForEach(reading) { Text($0.title).tag($0.id) }
-                            }
-                        } label: {
-                            Image(systemName: "chevron.up.chevron.down").font(.headline).frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Switch book")
+                    Button { showBooks = true } label: {
+                        Image(systemName: "chevron.up.chevron.down").font(.headline).frame(width: 44, height: 44)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Switch book")
                 }
             } else {
                 Button { showAdd = true } label: {
