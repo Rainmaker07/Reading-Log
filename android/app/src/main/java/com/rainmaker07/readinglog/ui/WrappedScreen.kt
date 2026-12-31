@@ -195,7 +195,7 @@ private fun Headline(text: String, size: Int) =
 private fun Sentence(text: String) = Text(text, fontSize = 18.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
 
 @Composable
-private fun ColumnScope.Big(before: String, number: String, after: String) {
+private fun Statement(before: String, number: String, after: String) {
     Sentence(before)
     // Shorter words can be larger.
     Headline(number, if (number.length <= 6) 68 else 42)
