@@ -81,6 +81,22 @@ import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.CoverColor
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.automirrored.filled.StarHalf
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import com.rainmaker07.readinglog.model.short
+import kotlin.math.ceil
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -291,5 +307,63 @@ fun ShelfView(colors: List<CoverColor>, goal: Int) {
                 drawRect(Wood, Offset(0f, room), Size(size.width, board))
             }
         }
+    }
+}
+
+private val STAR = rgb(0xE88A12)
+
+/** Five stars showing a rating to the nearest half. */
+@Composable
+fun Stars(rating: Double, size: Dp, modifier: Modifier = Modifier) {
+    Row(modifier.semantics(mergeDescendants = true) { contentDescription = "${rating.short} of 5 stars" }) {
+        for (star in 1..5) {
+            val filled = rating - (star - 1)
+            Icon(
+                if (filled >= 0.75) Icons.Filled.Star else if (filled >= 0.25) Icons.AutoMirrored.Filled.StarHalf else Icons.Filled.StarOutline,
+                null, Modifier.size(size), tint = if (filled >= 0.25) STAR else LocalContentColor.current.copy(alpha = 0.35f),
+            )
+        }
+    }
+}
+
+/** Tap a star for it, again for a half and once more for none. Sliding sideways works too. */
+@Composable
+fun StarRating(rating: Double, onRate: (Double) -> Unit) {
+    val current by rememberUpdatedState(rating)
+    val rate by rememberUpdatedState(onRate)
+    var slid by remember { mutableStateOf<Double?>(null) }
+    val width = with(LocalDensity.current) { 40.dp.toPx() }
+    Stars(
+        slid ?: rating, 40.dp,
+        Modifier
+            .pointerInput(Unit) {
+                detectTapGestures { place ->
+                    val star = (place.x / width).toInt().coerceIn(0, 4) + 1.0
+                    rate(if (current == star) star - 0.5 else if (current == star - 0.5) 0.0 else star)
+                }
+            }
+            // Only sideways, so that scrolling past changes nothing. Saved once the finger lifts.
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { slid?.let(rate); slid = null },
+                    onDragCancel = { slid = null },
+                ) { change, _ -> slid = (ceil(change.position.x / width * 2) / 2.0).coerceIn(0.0, 5.0) }
+            },
+    )
+}
+
+/** A note or a quote, with the page a quote is on. */
+@Composable
+fun NoteFields(
+    note: String, onNote: (String) -> Unit, isQuote: Boolean, onQuote: (Boolean) -> Unit,
+    page: String, onPage: (String) -> Unit, hasPages: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(note, onNote, Modifier.fillMaxWidth(), label = { Text(if (isQuote) "Quote" else "Note or quote") }, maxLines = 8)
+        ToggleRow("This is a quote", isQuote, onQuote)
+        if (isQuote && hasPages) OutlinedTextField(
+            page, { text -> onPage(text.filter { it in '0'..'9' }.take(5)) }, label = { Text("On page") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
     }
 }

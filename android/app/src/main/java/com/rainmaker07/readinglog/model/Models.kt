@@ -52,7 +52,8 @@ enum class CoverColor(val title: String, val rgb: Int, val hasDarkText: Boolean)
     }
 }
 
-enum class BookStatus(val title: String) { READING("Reading now"), WANT_TO_READ("Up next"), FINISHED("Finished") }
+/** STOPPED is given up on, with the place kept. */
+enum class BookStatus(val title: String) { READING("Reading now"), WANT_TO_READ("Up next"), FINISHED("Finished"), STOPPED("Didn't finish") }
 
 enum class BookFormat(val title: String) { PRINT("Book"), AUDIO("Audiobook") }
 
@@ -66,6 +67,10 @@ data class Book(
     val status: BookStatus = BookStatus.READING,
     val addedAt: Long = System.currentTimeMillis(),
     val finishedAt: Long? = null,
+    /** Earlier times this was finished. */
+    val pastFinishes: List<Long> = emptyList(),
+    /** When it was last started over. Entries from before that no longer move the bookmark. */
+    val rereadFrom: Long? = null,
     val targetDate: LocalDate? = null,
     val format: BookFormat = BookFormat.PRINT,
     /** Audiobooks keep their place as time into the recording, in seconds. */
@@ -95,8 +100,24 @@ data class Book(
     val minutesLeft: Int get() = ceil(audioLeft / max(0.5, speed) / 60).toInt()
     /** Thickness in pages. An audiobook counts an hour as 30 pages. */
     val stackPages: Int get() = if (isAudio) audioLength / 120 else totalPages
+    /** An imported book may not know how long it is yet. */
     val placeText: String
-        get() = if (isAudio) "${audioPosition.hoursMinutes} of ${audioLength.hoursMinutes}" else "Page $currentPage of $totalPages"
+        get() = if (isAudio) audioPosition.hoursMinutes + (if (audioLength > 0) " of ${audioLength.hoursMinutes}" else "")
+        else "Page $currentPage" + (if (totalPages > 0) " of $totalPages" else "")
+    /** Every time it was finished, oldest first. */
+    val finishes: List<Long>
+        get() = (pastFinishes + listOfNotNull(finishedAt.takeIf { status == BookStatus.FINISHED })).sorted()
+
+    /** Goes back to the start and keeps the date it was finished. */
+    fun readAgain(now: Long = System.currentTimeMillis()) = copy(
+        status = BookStatus.READING, pastFinishes = finishes, finishedAt = null, currentPage = 0, audioPosition = 0, rereadFrom = now,
+    )
+
+    /** Whether changing this entry should move the bookmark. */
+    fun isAt(entry: Entry) = entry.movesBook && (rereadFrom == null || entry.addedAt >= rereadFrom)
+
+    /** Gives up on it. The place is kept in case you come back. */
+    fun stopped() = copy(status = BookStatus.STOPPED, finishedAt = null, targetDate = null)
 }
 
 data class Entry(
@@ -113,7 +134,21 @@ data class Entry(
     /** How far this entry moved an audiobook, in seconds of the recording. */
     val audioAdvance: Int = 0,
     val bookId: String? = null,
-)
+    /** Whether the note is a quote from the book, and the page it is on. */
+    val isQuote: Boolean = false,
+    val quotePage: Int = 0,
+    /** The day it counts for, kept so that a change of time zone doesn't move it. Older entries have none. */
+    val day: LocalDate? = null,
+    /** False for reading added to a day that has passed without moving the bookmark. */
+    val movesBook: Boolean = true,
+) {
+    fun dayIn(zone: ZoneId): LocalDate = day ?: date.toDay(zone)
+
+    /** The note, in quotation marks if it is from the book. */
+    val noteText: String get() = if (!isQuote) note else "“$note”" + if (quotePage > 0) " (page $quotePage)" else ""
+    /** False for a note or quote on its own. */
+    val isReading: Boolean get() = pages > 0 || seconds > 0 || audioAdvance > 0
+}
 
 /** Everything the app remembers. It never changes in place: each action gives back a new one. */
 data class Log(
@@ -135,13 +170,13 @@ data class Log(
 }
 
 private fun Entry.info(zone: ZoneId, bookColor: CoverColor?) =
-    EntryInfo(date.toDay(zone), date, pages, seconds, bookId, bookColor ?: color, isAudio)
+    EntryInfo(dayIn(zone), date, pages, seconds, bookId, bookColor ?: color, isAudio)
 
 fun Long.toDay(zone: ZoneId): LocalDate = Instant.ofEpochMilli(this).atZone(zone).toLocalDate()
 
-/** Books finished in a year, in the order they were finished. */
+/** Books finished in a year, in the order they were finished. A book read twice in it is there twice. */
 fun List<Book>.finishedIn(year: Int, zone: ZoneId): List<Book> =
-    filter { it.status == BookStatus.FINISHED && it.finishedAt?.toDay(zone)?.year == year }.sortedBy { it.finishedAt }
+    flatMap { book -> book.finishes.filter { it.toDay(zone).year == year }.map { it to book } }.sortedBy { it.first }.map { it.second }
 
 /** Progress as e-readers give it, turned into pages and back. */
 object Percent {

@@ -27,7 +27,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -80,16 +79,19 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
     val book = remember { model.log.book(screen.bookId) } ?: return
     val seconds = screen.seconds
     var totalPages by remember { mutableIntStateOf(book.totalPages) }
-    val lastPage = max(book.currentPage, totalPages)
+    // A book without a page count or length can still be moved along.
+    val lastPage = if (totalPages > 0) max(book.currentPage, totalPages) else book.currentPage + 2000
     val byPercent = model.log.settings.logByPercent && !book.isAudio
     var isAskingPages by remember { mutableStateOf(false) }
-    val lastPosition = max(book.audioPosition, book.audioLength)
+    val lastPosition = if (book.audioLength > 0) max(book.audioPosition, book.audioLength) else book.audioPosition + 36_000
     val timed = ((seconds ?: 0) / 60.0).roundToInt()
 
     var page by remember { mutableIntStateOf(book.currentPage) }
     var position by remember { mutableIntStateOf(min(lastPosition, book.audioPosition + ((seconds ?: 0) * book.speed).toInt())) }
     var editedMinutes by remember { mutableStateOf<Int?>(null) }
     var note by remember { mutableStateOf("") }
+    var isQuote by remember { mutableStateOf(false) }
+    var quotePage by remember { mutableStateOf("") }
     var day by remember { mutableStateOf<LocalDate?>(null) }
 
     val added = page - book.currentPage
@@ -102,8 +104,13 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
         // Keep the session's exact seconds unless the minutes were changed.
         val time = if (seconds != null && minutes == timed) seconds else minutes * 60
         val now = System.currentTimeMillis()
-        val date = day?.takeIf { it != model.today }?.atTime(LocalTime.now())?.atZone(model.zone)?.toInstant()?.toEpochMilli() ?: now
-        if (!model.logPlace(book.id, added, time, advance, note.trim(), date, endsSession = seconds != null)) return
+        val chosen = day?.takeIf { it != model.today }
+        val date = chosen?.atTime(LocalTime.now())?.atZone(model.zone)?.toInstant()?.toEpochMilli() ?: now
+        if (!model.logPlace(
+                book.id, added, time, advance, note.trim(), date, endsSession = seconds != null, isDateChosen = chosen != null,
+                isQuote = isQuote && note.isNotBlank(), quotePage = quotePage.toIntOrNull() ?: 0,
+            )
+        ) return
         model.back()
         // The session is over, so its screen goes too.
         if (seconds != null && model.screens.lastOrNull() == Screen.Reading) model.back()
@@ -143,12 +150,12 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
                     valueRange = book.audioPosition.toFloat()..lastPosition.toFloat(),
                     colors = SliderDefaults.colors(thumbColor = book.color.color, activeTrackColor = book.color.color),
                 )
-                Steps("of ${book.audioLength.hoursMinutes}", "One minute earlier", "One minute later") {
+                Steps(if (book.audioLength > 0) "of ${book.audioLength.hoursMinutes}" else "Length unknown", "One minute earlier", "One minute later") {
                     position = (position + it * 60).coerceIn(book.audioPosition, lastPosition)
                 }
             } else if (!byPercent) {
                 PageRuler(page, book.currentPage..lastPage, book.color.color) { page = it }
-                Steps("of $totalPages", "One page less", "One page more") { page = (page + it).coerceIn(book.currentPage, lastPage) }
+                Steps(if (totalPages > 0) "of $totalPages" else "No page count", "One page less", "One page more") { page = (page + it).coerceIn(book.currentPage, lastPage) }
             } else if (totalPages > 0) {
                 val from = Percent.of(book.currentPage, totalPages)
                 if (from < 100) Slider(
@@ -170,7 +177,7 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
                     StepperRow("${if (book.isAudio) "Listened" else "Time"}: $minutes min", minutes, 0..1440, step) { editedMinutes = it }
                     if (minutes > 0 && added > 0) Text("Pace: ${(added * 60 / minutes).of("page")} an hour", color = quiet)
                     DayRow("Day", day ?: model.today, model.today, isPast = true) { day = it }
-                    OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Note or quote") }, maxLines = 4)
+                    NoteFields(note, { note = it }, isQuote, { isQuote = it }, quotePage, { quotePage = it }, hasPages = !book.isAudio)
                 }
             }
         }

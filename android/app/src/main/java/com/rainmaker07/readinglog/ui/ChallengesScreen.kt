@@ -53,6 +53,8 @@ private val Challenge.ends: String get() = "Ends ${to.text("EEEEdMMMM")}"
 @Composable
 private fun ChallengeRow(challenge: Challenge, progress: Challenge.Progress, onGiveUp: () -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
+    var isAsking by remember { mutableStateOf(false) }
+    if (isAsking) Confirm("Give up ${challenge.name}?", "Your reading stays. The challenge is taken off the list.", "Give up", { isAsking = false }, onGiveUp)
     Box(Modifier.fillMaxWidth().background(challenge.color.color.copy(alpha = 0.16f), RoundedCornerShape(24.dp))) {
         Row(Modifier.padding(14.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconArt(challenge.picture, Modifier.size(84.dp), progress.fraction, challenge.color.color)
@@ -67,7 +69,7 @@ private fun ChallengeRow(challenge: Challenge, progress: Challenge.Progress, onG
             IconButton({ isOpen = true }) { Icon(Icons.Filled.MoreHoriz, "About ${challenge.name}") }
             DropdownMenu(isOpen, { isOpen = false }) {
                 DropdownMenuItem({ Text(challenge.ends) }, {}, enabled = false)
-                DropdownMenuItem({ Text("Give up") }, { isOpen = false; onGiveUp() })
+                DropdownMenuItem({ Text("Give up") }, { isOpen = false; isAsking = true })
             }
         }
     }

@@ -2,7 +2,6 @@ package com.rainmaker07.readinglog.ui
 
 import android.text.format.DateFormat
 import com.rainmaker07.readinglog.model.finishedBetween
-import androidx.compose.material3.Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,9 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.rainmaker07.readinglog.art.Detail
 import com.rainmaker07.readinglog.art.Ink
 import com.rainmaker07.readinglog.art.Kind
@@ -61,7 +64,6 @@ import com.rainmaker07.readinglog.model.StackMilestone
 import com.rainmaker07.readinglog.model.finishedIn
 import com.rainmaker07.readinglog.model.hoursMinutes
 import com.rainmaker07.readinglog.model.of
-import com.rainmaker07.readinglog.model.toDay
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
@@ -108,11 +110,24 @@ fun JourneyScreen(model: AppModel) {
         }
         if (span != Span.WEEK) {
             val hasSomething = model.stats.readDays.any { it >= start && it < end } || model.log.books.finishedBetween(start, end, model.zone).isNotEmpty()
-            if (hasSomething) Button({ model.open(Screen.Wrapped(start, end, title)) }, Modifier.fillMaxWidth().height(52.dp)) {
-                Text("$title, wrapped", fontWeight = FontWeight.Bold)
-            }
+            if (hasSomething) WrappedButton(title, end > model.today) { model.open(Screen.Wrapped(start, end, title)) }
         }
         StackCard(model)
+    }
+}
+
+/** The way into the month or year in review, as the iPhone has it. */
+@Composable
+private fun WrappedButton(title: String, isGoing: Boolean, onClick: () -> Unit) {
+    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp), color = CoverColor.PLUM.color, contentColor = Color.White) {
+        Row(Modifier.padding(18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Icon(Icons.Filled.AutoAwesome, null)
+            Column(Modifier.weight(1f)) {
+                Text("$title wrapped", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(if (isGoing) "Your reading so far, to look back on and share" else "Look back on it, and share it", fontSize = 14.sp)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+        }
     }
 }
 
@@ -189,7 +204,7 @@ private fun Totals(model: AppModel, start: LocalDate, end: LocalDate) {
         model.log.entries.filter { it.date in from until to }
     }
     val (listened, read) = inside.partition { it.isAudio }
-    val days = inside.map { it.date.toDay(model.zone) }.toSet().size
+    val days = inside.map { it.dayIn(model.zone) }.toSet().size
     Row {
         Figure("${inside.sumOf { it.pages }}", "pages")
         Figure(read.sumOf { it.seconds }.hoursMinutes, "reading")
@@ -236,8 +251,11 @@ private fun StackCard(model: AppModel) {
 /** What was logged on one day. */
 @Composable
 fun DayScreen(model: AppModel, day: LocalDate) = Sheet(day.text("EEEEdMMMM"), model::back) {
-    val entries = model.log.entries.filter { it.date.toDay(model.zone) == day }.sortedBy { it.date }
+    val entries = model.log.entries.filter { it.dayIn(model.zone) == day }.sortedBy { it.date }
     var deleting by remember { mutableStateOf<Entry?>(null) }
+    var editing by remember { mutableStateOf<Entry?>(null) }
+    var isAdding by remember { mutableStateOf(false) }
+    val settings = model.log.settings
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PictureView(
             model.log.settings.picture(day), model.stats.layers(day),
@@ -246,31 +264,42 @@ fun DayScreen(model: AppModel, day: LocalDate) = Sheet(day.text("EEEEdMMMM"), mo
         Card {
             if (entries.isEmpty()) Text("Nothing logged", color = quiet)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (entry in entries) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (entry in entries) Row(
+                    Modifier.clickable(onClickLabel = "Change entry") { editing = entry }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val book = model.log.book(entry.bookId)
                     Box(Modifier.size(14.dp).background((book?.color ?: entry.color).color, CircleShape))
                     Column(Modifier.weight(1f)) {
                         Text(book?.title ?: "No book", style = MaterialTheme.typography.titleMedium)
-                        Text(summary(entry), color = quiet, style = MaterialTheme.typography.bodyMedium)
-                        if (entry.note.isNotEmpty()) Text(entry.note, fontStyle = FontStyle.Italic)
+                        Text(entrySummary(entry), color = quiet, style = MaterialTheme.typography.bodyMedium)
+                        if (entry.note.isNotEmpty()) Text(entry.noteText, fontStyle = if (entry.isQuote) FontStyle.Italic else FontStyle.Normal)
                     }
                     IconButton({ deleting = entry }) { Icon(Icons.Filled.Delete, "Delete entry") }
                 }
+                TextButton({ isAdding = true }) { Text("Add reading") }
             }
         }
+        Card {
+            if (day.dayOfWeek in settings.restWeekdays) Text("Every ${day.text("EEEE")} is a rest day", color = quiet)
+            else ToggleRow("Rest day", day in settings.restDays) { on ->
+                model.updateSettings { it.copy(restDays = if (on) it.restDays + day else it.restDays - day) }
+            }
+            Text("A rest day never breaks your streak.", color = quiet, style = MaterialTheme.typography.bodySmall)
+        }
     }
+    editing?.let { entry -> EntryDialog(model, day, entry) { editing = null } }
+    if (isAdding) EntryDialog(model, day, null) { isAdding = false }
     deleting?.let { entry ->
         Confirm("Delete this entry?", "Your book goes back by the same amount.", "Delete", { deleting = null }) { model.delete(entry) }
     }
 }
 
 @Composable
-private fun summary(entry: Entry): String {
+private fun entrySummary(entry: Entry): String {
     val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(entry.date))
     return summary(entry, time)
 }
 
-private fun summary(entry: Entry, time: String): String = buildList {
+fun summary(entry: Entry, time: String): String = buildList {
     add(time)
     if (entry.pages > 0) add(entry.pages.of("page"))
     if (entry.seconds >= 60) add("${entry.seconds / 60} min" + if (entry.isAudio) " listened" else "")

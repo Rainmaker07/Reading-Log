@@ -28,7 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.StarHalf
+import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Headphones
@@ -77,6 +81,10 @@ import kotlinx.coroutines.launch
 data class WhatsNew(val version: Int, val icon: ImageVector, val color: CoverColor, val title: String, val text: String) {
     companion object {
         val all = listOf(
+            WhatsNew(3, Icons.Filled.BookmarkRemove, CoverColor.PLUM, "Didn't finish", "A shelf for books you gave up on"),
+            WhatsNew(3, Icons.AutoMirrored.Filled.StarHalf, CoverColor.AMBER, "Half stars", "Tap a star twice for a half"),
+            WhatsNew(3, Icons.AutoMirrored.Filled.LibraryBooks, CoverColor.TEAL, "A page for every book", "Ratings, reviews, quotes and history"),
+            WhatsNew(3, Icons.Filled.Save, CoverColor.BLUE, "Backups", "Save your log to a file, from Library"),
             WhatsNew(2, Icons.Filled.UnfoldMore, CoverColor.PLUM, "Switch books by cover", "The arrows beside your book on Today"),
             WhatsNew(1, Icons.Filled.Celebration, CoverColor.TOMATO, "Cheer and nudge animations", "See your friend's animal jump"),
             WhatsNew(1, Icons.Filled.Headphones, CoverColor.INK, "Audiobook symbols", "See who is listening"),
@@ -154,7 +162,7 @@ private fun TourPage(model: AppModel, page: Int) {
                 Box(Modifier.rotate(7f)) { CoverView("North and South", "Elizabeth Gaskell", CoverColor.PLUM, null, 92.dp) }
             }
         }
-        3 -> Layout("Log it your way", "Every page or minute colours your buddy.", listOf("Timer", "Pages, minutes or %", "Quick Settings tiles", "Quick buttons and undo", "Ratings", "Daily reminder")) {
+        3 -> Layout("Log it your way", "Every page or minute colours your buddy.", listOf("Timer", "Pages, minutes or %", "Quick Settings tiles", "Quick buttons and undo", "Half stars and quotes", "Didn't finish shelf", "Backups", "Daily reminder")) {
             Buddy(Picture.BEAR, listOf(CoverColor.BLUE to 0.28, CoverColor.AMBER to 0.55), CoverColor.PLUM, 150.dp)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("32", fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)

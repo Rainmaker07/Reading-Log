@@ -249,12 +249,7 @@ fun TogetherScreen(model: AppModel) = Bright {
     fun clean() = name.trim().take(30).ifEmpty { "A reader" }
 
     // Looks again every so often while you are here.
-    LaunchedEffect(together.saved.code) {
-        while (true) {
-            together.refresh()
-            delay(20_000)
-        }
-    }
+    KeepTogetherFresh(together)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(together.saved.code) {
         if (together.saved.code != null && Build.VERSION.SDK_INT >= 33) ask.launch("android.permission.POST_NOTIFICATIONS")
@@ -479,7 +474,7 @@ private fun Feed(model: AppModel, me: Profile) {
                 if (item.kind != "streak") NewsCover(model, item)
                 Column {
                     Text(words(item, isMine), fontWeight = FontWeight.Bold)
-                    item.rating?.let { Text("★".repeat(it.toInt()) + if (it % 1 >= 0.5) "½" else "", color = CoverColor.AMBER.color) }
+                    item.rating?.let { Stars(it, 18.dp) }
                     if (item.kind == "recommends" && !isMine) Button({ addUpNext(model, item) }) { Text("Add to Up next") }
                 }
             }

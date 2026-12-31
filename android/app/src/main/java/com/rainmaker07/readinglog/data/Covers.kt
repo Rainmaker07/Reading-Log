@@ -33,6 +33,14 @@ class Covers(context: Context) {
         }
     }
 
+    /** For backups, which hold the covers under their own names. */
+    fun read(name: String): ByteArray? = File(folder, name).takeIf { it.exists() }?.readBytes()
+
+    fun write(name: String, data: ByteArray) {
+        folder.mkdirs()
+        File(folder, name).writeBytes(data)
+    }
+
     fun delete(name: String?) {
         if (name != null) File(folder, name).delete()
     }

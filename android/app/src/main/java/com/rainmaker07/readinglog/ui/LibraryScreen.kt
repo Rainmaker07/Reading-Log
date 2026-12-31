@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.model.Book
-import com.rainmaker07.readinglog.model.BookDraft
 import com.rainmaker07.readinglog.model.BookImport
 import com.rainmaker07.readinglog.model.of
 import com.rainmaker07.readinglog.model.BookStatus
@@ -58,6 +57,8 @@ fun LibraryScreen(model: AppModel) {
     LaunchedEffect(Unit) { model.keepEarned() }
     val pickExport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::openExport) }
     model.found?.let { ImportDialog(model, it) }
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(model::backUp) }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::openBackup) }
     LazyColumn(
         Modifier.statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -81,6 +82,8 @@ fun LibraryScreen(model: AppModel) {
             // Files downloaded from a website don't always say they are CSV.
             Column {
                 TextButton({ pickExport.launch(arrayOf("*/*")) }) { Text("Import from Goodreads or StoryGraph") }
+                TextButton({ saveBackup.launch("Reading Log ${model.today}.json") }) { Text("Back up to a file") }
+                TextButton({ pickBackup.launch(arrayOf("*/*")) }) { Text("Restore a backup") }
                 if (books.any { it.cover == null }) TextButton({ looking = model.findCovers() }) { Text("Find missing covers") }
             }
         }
@@ -94,10 +97,9 @@ private fun ImportDialog(model: AppModel, books: BookImport) {
     val known = books.items.size - new.size
     fun count(status: BookStatus) = new.count { it.status == status }
     val lines = listOfNotNull(
-        "From ${books.source}: ${count(BookStatus.FINISHED)} finished, ${count(BookStatus.READING)} reading now and ${count(BookStatus.WANT_TO_READ)} up next."
-            .takeIf { new.isNotEmpty() },
+        ("From ${books.source}: ${count(BookStatus.FINISHED)} finished, ${count(BookStatus.READING)} reading now, ${count(BookStatus.WANT_TO_READ)} up next" +
+            (if (count(BookStatus.STOPPED) > 0) ", ${count(BookStatus.STOPPED)} you didn't finish." else ".")).takeIf { new.isNotEmpty() },
         "${known.of("book")} already in your library.".takeIf { known > 0 },
-        "${books.unfinished.of("book")} you didn't finish left out.".takeIf { books.unfinished > 0 },
     )
     AlertDialog(
         onDismissRequest = { model.found = null },
@@ -119,7 +121,7 @@ private fun Shelf(model: AppModel, title: String, books: List<Book>) {
             // No keys: with them the row stays at the old first book and hides a newly added one.
             items(books) { book ->
                 Column(
-                    Modifier.width(112.dp).clickable { model.open(Screen.EditBook(BookDraft.of(book), book.id)) }
+                    Modifier.width(112.dp).clickable { model.open(Screen.BookPage(book.id)) }
                         .semantics(mergeDescendants = true) { contentDescription = "${book.title}, ${book.author}" },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

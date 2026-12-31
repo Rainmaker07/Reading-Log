@@ -17,19 +17,21 @@ import com.rainmaker07.readinglog.model.Session
 import java.time.LocalDate
 
 /** Keeps the log on the phone. Each save writes only what changed, all of it or none of it. */
-class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHelper(context, name, null, 3) {
+class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE book (id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL,
                totalPages INTEGER NOT NULL, currentPage INTEGER NOT NULL, color INTEGER NOT NULL, status TEXT NOT NULL,
                addedAt INTEGER NOT NULL, finishedAt INTEGER, targetDate TEXT, format TEXT NOT NULL,
                audioLength INTEGER NOT NULL, audioPosition INTEGER NOT NULL, speed REAL NOT NULL, cover TEXT, genre TEXT,
-               isbn TEXT, rating REAL NOT NULL DEFAULT 0, review TEXT NOT NULL DEFAULT '', needsDetails INTEGER NOT NULL DEFAULT 0)""",
+               isbn TEXT, rating REAL NOT NULL DEFAULT 0, review TEXT NOT NULL DEFAULT '', needsDetails INTEGER NOT NULL DEFAULT 0, pastFinishes TEXT NOT NULL DEFAULT '', rereadFrom INTEGER)""",
         )
         db.execSQL(
             """CREATE TABLE entry (id TEXT PRIMARY KEY, date INTEGER NOT NULL, addedAt INTEGER NOT NULL,
                pages INTEGER NOT NULL, seconds INTEGER NOT NULL, note TEXT NOT NULL, color INTEGER NOT NULL,
-               finishedBook INTEGER NOT NULL, isAudio INTEGER NOT NULL, audioAdvance INTEGER NOT NULL, bookId TEXT)""",
+               finishedBook INTEGER NOT NULL, isAudio INTEGER NOT NULL, audioAdvance INTEGER NOT NULL, bookId TEXT,
+               isQuote INTEGER NOT NULL DEFAULT 0, quotePage INTEGER NOT NULL DEFAULT 0, day TEXT,
+               movesBook INTEGER NOT NULL DEFAULT 1)""",
         )
         db.execSQL("CREATE TABLE state (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
@@ -41,6 +43,14 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
             db.execSQL("ALTER TABLE book ADD COLUMN rating REAL NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE book ADD COLUMN review TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE book ADD COLUMN needsDetails INTEGER NOT NULL DEFAULT 0")
+        }
+        if (from < 4) {
+            db.execSQL("ALTER TABLE book ADD COLUMN pastFinishes TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE entry ADD COLUMN isQuote INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE entry ADD COLUMN quotePage INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE book ADD COLUMN rereadFrom INTEGER")
+            db.execSQL("ALTER TABLE entry ADD COLUMN day TEXT")
+            db.execSQL("ALTER TABLE entry ADD COLUMN movesBook INTEGER NOT NULL DEFAULT 1")
         }
     }
 
@@ -105,6 +115,7 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
         audioLength = int("audioLength"), audioPosition = int("audioPosition"), speed = getDouble(at("speed")), cover = textOrNull("cover"),
         genre = Genre.named(textOrNull("genre")),
         isbn = textOrNull("isbn"), rating = getDouble(at("rating")), review = text("review"), needsDetails = int("needsDetails") != 0,
+        pastFinishes = text("pastFinishes").split(',').mapNotNull { it.toLongOrNull() }, rereadFrom = longOrNull("rereadFrom"),
     )
 
     private fun Book.values() = ContentValues().apply {
@@ -113,17 +124,21 @@ class Database(context: Context, name: String? = "readinglog.db") : SQLiteOpenHe
         put("addedAt", addedAt); put("finishedAt", finishedAt); put("targetDate", targetDate?.toString()); put("format", format.name)
         put("audioLength", audioLength); put("audioPosition", audioPosition); put("speed", speed); put("cover", cover); put("genre", genre?.name)
         put("isbn", isbn); put("rating", rating); put("review", review); put("needsDetails", needsDetails)
+        put("pastFinishes", pastFinishes.joinToString(",")); put("rereadFrom", rereadFrom)
     }
 
     private fun Cursor.entry() = Entry(
         id = text("id"), date = long("date"), addedAt = long("addedAt"), pages = int("pages"), seconds = int("seconds"),
         note = text("note"), color = CoverColor.of(int("color")), finishedBook = int("finishedBook") != 0,
         isAudio = int("isAudio") != 0, audioAdvance = int("audioAdvance"), bookId = textOrNull("bookId"),
+        isQuote = int("isQuote") != 0, quotePage = int("quotePage"),
+        day = textOrNull("day")?.let(LocalDate::parse), movesBook = int("movesBook") != 0,
     )
 
     private fun Entry.values() = ContentValues().apply {
         put("id", id); put("date", date); put("addedAt", addedAt); put("pages", pages); put("seconds", seconds); put("note", note)
         put("color", color.ordinal); put("finishedBook", finishedBook); put("isAudio", isAudio); put("audioAdvance", audioAdvance)
-        put("bookId", bookId)
+        put("bookId", bookId); put("isQuote", isQuote); put("quotePage", quotePage)
+        put("day", day?.toString()); put("movesBook", movesBook)
     }
 }

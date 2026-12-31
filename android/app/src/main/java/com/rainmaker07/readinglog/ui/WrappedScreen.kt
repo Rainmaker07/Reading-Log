@@ -146,11 +146,13 @@ fun WrappedScreen(model: AppModel, screen: Screen.Wrapped) {
                             Sentence("A ${best.date.text("EEEE")} well spent.")
                         }
                         WrappedCard.TOP_BOOK -> topBook?.let { book ->
-                            Headline("The book you spent the most time in", 22)
+                            Headline("The book you read the most", 22)
                             CoverView(book, model.covers, 170.dp)
                             Headline(book.title, 26)
                             Sentence(book.author)
-                            if (book.rating > 0) Sentence("★".repeat(book.rating.toInt()) + if (book.rating % 1 >= 0.5) "½" else "")
+                            if (book.rating > 0) Surface(shape = CircleShape, color = Color.White, contentColor = Ink) {
+                                Stars(book.rating, 26.dp, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            }
                         }
                         WrappedCard.READ -> {
                             Headline("What you read", 34)
@@ -267,7 +269,8 @@ private fun SummaryCard(model: AppModel, title: String, recap: Recap, finished: 
             Row {
                 Amount("${finished.size}", if (finished.size == 1) "book" else "books", Modifier.weight(1f))
                 if (recap.pages > 0) Amount("${recap.pages}", "pages", Modifier.weight(1f))
-                if (seconds >= 60) Amount(seconds.hoursMinutes, "of reading", Modifier.weight(1f))
+                val spent = if (recap.readingSeconds == 0) "listening" else if (recap.listeningSeconds == 0) "reading" else "with books"
+                if (seconds >= 60) Amount(seconds.hoursMinutes, spent, Modifier.weight(1f))
             }
             Row {
                 Amount("${recap.daysRead}", if (recap.daysRead == 1) "day read" else "days read", Modifier.weight(1f))

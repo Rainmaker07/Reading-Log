@@ -44,6 +44,7 @@ import com.rainmaker07.readinglog.art.Ink
 import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.data.SampleLog
 import kotlinx.coroutines.delay
+import com.rainmaker07.readinglog.model.of
 import java.time.Duration
 import java.time.ZonedDateTime
 
@@ -161,6 +162,7 @@ private fun Root(model: AppModel) {
                         Screen.Badges -> BadgeScreen(model)
                         Screen.Invite -> InviteScreen(model)
                         Screen.ReadingRoom -> ReadingRoomScreen(model)
+                        is Screen.BookPage -> BookScreen(model, screen.id)
                         is Screen.BuddyPage -> BuddyScreen(model, screen.id)
                         Screen.NewBuddy -> NewBuddyScreen(model)
                         is Screen.PickCover -> CoverPickerScreen(model, screen)
@@ -177,9 +179,29 @@ private fun Root(model: AppModel) {
             if (addBook) model.open(Screen.AddBook)
         }
     } else if (model.showNews) NewsCard(model)
-    model.finished?.let { title ->
-        Notice("You finished $title!", "It now has its own spine on this year's shelf.", "Put it on the shelf") { model.finished = null }
+    model.log.book(model.finishedId)?.let { book ->
+        AlertDialog(
+            onDismissRequest = { model.finishedId = null },
+            title = { Text("You finished ${book.title}!") },
+            text = { Text("It now has its own spine on this year's shelf.") },
+            confirmButton = { TextButton({ model.finishedId = null }) { Text("Put it on the shelf") } },
+            dismissButton = {
+                // Its page already has the stars.
+                if (model.screens.lastOrNull() != Screen.BookPage(book.id)) TextButton({
+                    model.finishedId = null
+                    model.open(Screen.BookPage(book.id))
+                }) { Text("Rate it") }
+            },
+        )
     }
+    model.restoring?.let { backup ->
+        Confirm(
+            "Replace everything with this backup?",
+            "It holds ${backup.log.books.size.of("book")}. What is in the app now is removed.",
+            "Replace everything", { model.restoring = null },
+        ) { model.restore(backup) }
+    }
+    model.notice?.let { text -> Notice("Backup", text, "OK") { model.notice = null } }
     model.problem?.let { problem -> Notice("Not saved", problem, "OK") { model.problem = null } }
 }
 

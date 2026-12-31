@@ -109,7 +109,12 @@ data class Challenge(
         const val CHUNK_PAGES = 500
 
         fun presets(today: LocalDate): List<Challenge> = listOf(
-            Challenge("Weekend binge", Kind.PAGES, 100, from = today, to = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))),
+            // Only the weekend counts, whenever it is started.
+            Challenge(
+                "Weekend binge", Kind.PAGES, 100,
+                from = if (today.dayOfWeek == DayOfWeek.SUNDAY) today else today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY)),
+                to = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)),
+            ),
             Challenge("Seven-day run", Kind.RUN, 7, from = today, to = today.plusDays(13)),
             Challenge("Chunkster", Kind.CHUNK, 1, from = today, to = today.plusDays(60)),
             Challenge("Mystery month", Kind.GENRE, 2, Genre.MYSTERY, from = today, to = today.plusDays(30)),
@@ -128,10 +133,10 @@ data class BookInfo(
 )
 
 fun Log.bookInfos(zone: ZoneId): List<BookInfo> {
-    val logged = entries.filter { it.finishedBook }.groupBy({ it.bookId }, { it.date.toDay(zone) })
+    val logged = entries.filter { it.finishedBook }.groupBy({ it.bookId }, { it.dayIn(zone) })
     return books.map { book ->
         val added = book.addedAt.toDay(zone)
-        val finishes = (logged[book.id].orEmpty() + listOfNotNull(book.finishedAt?.toDay(zone))).distinct().filter { it >= added }
+        val finishes = (logged[book.id].orEmpty() + book.finishes.map { it.toDay(zone) }).distinct().filter { it >= added }
         BookInfo(if (book.isAudio) 0 else book.totalPages, book.currentPage, book.status == BookStatus.READING, book.genre, finishes)
     }
 }

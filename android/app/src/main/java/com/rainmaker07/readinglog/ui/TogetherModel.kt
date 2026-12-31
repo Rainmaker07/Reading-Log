@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.rainmaker07.readinglog.data.Cloud
+import com.rainmaker07.readinglog.data.PushService
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.BookShelf
 import com.rainmaker07.readinglog.model.BookStatus
@@ -18,10 +19,12 @@ import com.rainmaker07.readinglog.model.Comment
 import com.rainmaker07.readinglog.model.CoverColor
 import com.rainmaker07.readinglog.model.GroupCode
 import com.rainmaker07.readinglog.model.GroupGoal
+import com.rainmaker07.readinglog.model.Log
 import com.rainmaker07.readinglog.model.Layer
 import com.rainmaker07.readinglog.model.MarginNote
 import com.rainmaker07.readinglog.model.News
 import com.rainmaker07.readinglog.model.Profile
+import com.rainmaker07.readinglog.model.Session
 import com.rainmaker07.readinglog.model.SharedGoal
 import com.rainmaker07.readinglog.model.array
 import com.rainmaker07.readinglog.model.bookInfos
@@ -39,6 +42,7 @@ import com.rainmaker07.readinglog.model.milestones
 import com.rainmaker07.readinglog.model.toDay
 import com.rainmaker07.readinglog.model.toJson
 import com.rainmaker07.readinglog.model.weekKey
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,7 +50,10 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import java.io.IOException
+import java.time.LocalDate
 import java.time.temporal.WeekFields
 import java.util.Locale
 import java.util.UUID
@@ -122,12 +129,20 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
     private val cloud = Cloud(app)
     private var push: String? = null
     private var waiting: Job? = null
-    private var isBusy = false
+    private var running: Job? = null
+    /** Something changed while a round was being sent, so another one follows. */
+    private var isStale = false
+    /** What the server has from this phone, so that the same thing isn't sent again. */
+    private var sent: Triple<Profile, String?, String>? = null
 
     var saved by mutableStateOf(TogetherSaved.of(kept.getString("saved", null)))
         private set
     var problem by mutableStateOf<String?>(null)
         private set
+
+    init {
+        model.viewModelScope.launch { PushService.arrivals.collect { refresh() } }
+    }
 
     val code: GroupCode? get() = GroupCode.of(saved.code)
     val friends: List<Profile> get() = saved.friends.sortedBy { it.name }
@@ -153,7 +168,10 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         return true
     }
 
-    private fun enter(code: GroupCode, name: String) = change { it.copy(name = name, code = code.text, friends = emptyList()) }
+    private fun enter(code: GroupCode, name: String) {
+        sent = null
+        change { it.copy(name = name, code = code.text, friends = emptyList()) }
+    }
 
     /** Takes your record away with you. */
     fun leave(done: () -> Unit) {
@@ -166,6 +184,7 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
                 problem = "You couldn't be removed from the group. Check your connection, then try again."
                 return@launch
             }
+            sent = null
             keep(TogetherSaved(member = saved.member, name = saved.name, picture = saved.picture, color = saved.color))
             problem = null
             done()
@@ -184,18 +203,42 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         }
     }
 
-    /** Sends what is yours, then reads what is theirs. */
+    /** Returns once everything changed before the call has been sent. */
     suspend fun refresh() {
+        if (!Cloud.isAvailable) return
+        running?.let {
+            isStale = true
+            it.join()
+            return
+        }
+        val job = model.viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                do {
+                    isStale = false
+                    exchange()
+                } while (isStale)
+            } finally {
+                running = null
+            }
+        }
+        running = job
+        job.join()
+    }
+
+    /** Sends what is yours, then reads what is theirs. */
+    private suspend fun exchange() {
         val code = code ?: return
-        if (!Cloud.isAvailable || isBusy) return
-        isBusy = true
         try {
             val member = cloud.member()
             if (saved.member != member) keep(saved.copy(member = member))
             updateReads()
             if (push == null) push = Cloud.pushAddress(app)
             val mine = mine()
-            cloud.save(code.seal(mine), code.room, push)
+            val next = Triple(mine.copy(updated = 0), push, code.room)
+            if (sent != next) {
+                cloud.save(code.seal(mine), code.room, push)
+                sent = next
+            }
             // Who wrote it is what the server says, not what the text says.
             val others = cloud.fetch(code.room).mapNotNull { (id, data) -> if (id == member) null else code.open(data)?.copy(member = id) }
             if (code.text != saved.code) return
@@ -205,8 +248,6 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
             tell(code, mine)
         } catch (e: IOException) {
             problem = "Couldn't reach your group. It will try again."
-        } finally {
-            isBusy = false
         }
     }
 
@@ -224,7 +265,7 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         val finished = newsOf(model.log.books, 0, System.currentTimeMillis(), today, zone).filter { it.kind == "finished" }.map { it.title }
         val earned = milestones(
             saved.member, friends, saved.reactions, buddies, saved.reads,
-            model.log.entries.map { it.date.toDay(zone).toString() }.distinct(), finished, saved.goalWeeks.size, today,
+            model.log.entries.map { it.dayIn(zone).toString() }.distinct(), finished, saved.goalWeeks.size, today,
         )
         if (!model.log.settings.unlocked.containsAll(earned)) model.updateSettings { it.copy(unlocked = it.unlocked + earned) }
     }
@@ -241,8 +282,9 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
     private fun send(kind: String, to: String? = null) {
         val code = code ?: return
         model.viewModelScope.launch {
+            // What the notification is about has to be there before it arrives.
             refresh()
-            cloud.notify(code.room, kind, to, saved.name)
+            if (problem == null) cloud.notify(code.room, kind, to, saved.name)
         }
     }
 
@@ -347,13 +389,30 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
     fun addNote(text: String, quote: String, buddy: Buddy) {
         updateReads()
         val at = saved.reads[buddy.id]?.percent ?: return
-        edit(buddy.id) { it.copy(notes = it.notes + MarginNote(at, text.take(500), System.currentTimeMillis(), quote.take(300))) }
+        edit(buddy.id) { it.copy(notes = (it.notes + MarginNote(at, text.take(500), System.currentTimeMillis(), quote.take(300))).takeLast(100)) }
         send("note")
     }
 
     // What is shared: only what the switches allow goes in.
 
+    private class Kept(val log: Log, val saved: TogetherSaved, val session: Session?, val day: LocalDate, val minute: Long, val profile: Profile)
+    private var cache: Kept? = null
+
+    /** Asked for on every redraw, so it is kept until something changes. */
     fun mine(): Profile {
+        // Read first, so that a screen redraws when any of them changes.
+        val log = model.log
+        val saved = saved
+        val session = model.session
+        val today = model.today
+        val minute = System.currentTimeMillis() / 60_000
+        cache?.let {
+            if (it.log === log && it.saved === saved && it.session == session && it.day == today && it.minute == minute) return it.profile
+        }
+        return profile().also { cache = Kept(log, saved, session, today, minute, it) }
+    }
+
+    private fun profile(): Profile {
         val log = model.log
         val stats = model.stats
         val today = model.today
@@ -365,6 +424,21 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         val first = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(WeekFields.of(Locale.getDefault()).firstDayOfWeek))
         val session = model.session
         val since = session?.runningSince
+        val news = if (saved.sharesFinished) {
+            withBookDetails(newsOf(log.books, if (saved.sharesStreak) stats.streak(today) else 0, now, today, zone) + saved.recommendations)
+        } else null
+        // Only reactions to things that are still shown, and only reads of buddy reads that still exist,
+        // so that what is shared doesn't grow for ever.
+        val others = saved.friends
+        val shown = buildSet {
+            for (person in others) {
+                for (item in person.events.orEmpty()) add(reactionKey(person.member, item.id))
+                for (read in person.reads.values) for (note in read.notes) add(reactionKey(person.member, note.id))
+            }
+            for (item in news.orEmpty()) add(reactionKey(saved.member, item.id))
+            for (read in saved.reads.values) for (note in read.notes) add(reactionKey(saved.member, note.id))
+        }
+        val ids = (saved.buddies + others.flatMap { it.buddies }).map { it.id }.toSet()
         return Profile(
             member = saved.member, name = saved.name, updated = now, day = today.toString(), cheers = saved.cheers, color = saved.color,
             companion = if (saved.sharesPicture) saved.picture.ifEmpty { log.settings.picture.key } else null,
@@ -380,11 +454,13 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
             challenges = if (saved.sharesChallenges) log.settings.challenges.map { it to it.progress(stats, infos) }
                 .filter { it.first.isOpen(it.second, today) }
                 .map { SharedGoal(it.first.name, it.second.done, it.second.total, it.first.color.ordinal) } else null,
-            events = if (saved.sharesFinished) withBookDetails(newsOf(log.books, if (saved.sharesStreak) stats.streak(today) else 0, now, today, zone) + saved.recommendations) else null,
+            events = news,
             shared = saved.shared?.takeIf { it.week == week },
             weekPages = (0L until 7).sumOf { d -> stats.entries(first.plusDays(d)).sumOf { it.pages } },
-            monthPages = log.entries.filter { val d = it.date.toDay(zone); d.year == today.year && d.month == today.month }.sumOf { it.pages },
-            reactions = saved.reactions, comments = saved.comments, nudges = saved.nudges, buddies = saved.buddies, reads = saved.reads,
+            monthPages = log.entries.filter { val d = it.dayIn(zone); d.year == today.year && d.month == today.month }.sumOf { it.pages },
+            reactions = if (others.isEmpty()) saved.reactions else saved.reactions.filterKeys { it in shown },
+            comments = saved.comments, nudges = saved.nudges, buddies = saved.buddies,
+            reads = if (others.isEmpty()) saved.reads else saved.reads.filterKeys { it in ids },
         )
     }
 
@@ -412,5 +488,16 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         val small = Bitmap.createScaledBitmap(image, width, maxOf(1, width * image.height / image.width), true)
         val bytes = ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, 60, it) }.toByteArray()
         return Base64.encodeToString(bytes, Base64.NO_WRAP).also { thumbnails["$width/$name"] = it }
+    }
+}
+
+/** Keeps the group up to date while a screen that shows it is open. */
+@Composable
+fun KeepTogetherFresh(together: TogetherModel) {
+    LaunchedEffect(together.saved.code) {
+        while (true) {
+            together.refresh()
+            delay(20_000)
+        }
     }
 }

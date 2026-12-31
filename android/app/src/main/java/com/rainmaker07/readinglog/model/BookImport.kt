@@ -99,8 +99,6 @@ class BookShelf {
 data class BookImport(
     val source: String,
     val items: List<Item>,
-    /** Books that were given up on, which have no shelf here. */
-    val unfinished: Int,
 ) {
     data class Item(
         val title: String,
@@ -111,6 +109,8 @@ data class BookImport(
         val status: BookStatus = BookStatus.FINISHED,
         /** The last time it was finished, or null when the file doesn't say. */
         val finished: LocalDate? = null,
+        /** The times it was finished before that. */
+        val earlier: List<LocalDate> = emptyList(),
         val added: LocalDate? = null,
         val rating: Double = 0.0,
         val review: String = "",
@@ -134,16 +134,17 @@ data class BookImport(
             }
             val seen = BookShelf()
             val items = mutableListOf<Item>()
-            var unfinished = 0
             for (row in table.rows) {
                 if (row["title"].isNullOrEmpty()) continue
-                val item = read(row)
-                if (item == null) unfinished++ else if (seen.add(item.title, item.author, item.isbn)) items.add(item)
+                var item = read(row)
+                // A date on a book that was given up on is not a finish.
+                if (item.status == BookStatus.STOPPED) item = item.copy(finished = null, earlier = emptyList())
+                if (seen.add(item.title, item.author, item.isbn)) items.add(item)
             }
-            return BookImport(source, items, unfinished)
+            return BookImport(source, items)
         }
 
-        private fun goodreads(row: Map<String, String>): Item? {
+        private fun goodreads(row: Map<String, String>): Item {
             val finished = date(row["date read"])
             val shelf = row["exclusive shelf"].orEmpty()
             val status = when {
@@ -151,7 +152,7 @@ data class BookImport(
                 shelf == "currently-reading" -> BookStatus.READING
                 shelf == "to-read" -> BookStatus.WANT_TO_READ
                 // People name their own shelves on Goodreads.
-                listOf("not-finish", "unfinished", "dnf", "abandon", "gave-up").any { it in shelf } -> return null
+                listOf("not-finish", "unfinished", "dnf", "abandon", "gave-up").any { it in shelf } -> BookStatus.STOPPED
                 finished == null -> BookStatus.WANT_TO_READ
                 else -> BookStatus.FINISHED
             }
@@ -163,20 +164,20 @@ data class BookImport(
             )
         }
 
-        private fun storyGraph(row: Map<String, String>): Item? {
+        private fun storyGraph(row: Map<String, String>): Item {
             val status = when (row["read status"]) {
                 "read" -> BookStatus.FINISHED
                 "currently-reading" -> BookStatus.READING
-                "did-not-finish" -> return null
+                "did-not-finish" -> BookStatus.STOPPED
                 else -> BookStatus.WANT_TO_READ
             }
             // Each read is "start-end" or just the end, with commas between reads.
-            val finished = row["dates read"].orEmpty().split(',').mapNotNull { date(it.substringAfterLast('-')) }.maxOrNull()
-                ?: date(row["last date read"])
+            val dates = row["dates read"].orEmpty().split(',').mapNotNull { date(it.substringAfterLast('-')) }.distinct().sorted()
+            val finished = dates.lastOrNull() ?: date(row["last date read"])
             return Item(
                 title = clean(row["title"]), author = clean(row["authors"]?.substringBefore(',')), isbn = isbn(row["isbn/uid"]),
                 isAudio = "audio" in row["format"].orEmpty().lowercase(), status = status, finished = finished,
-                added = date(row["date added"]), rating = rating(row["star rating"]), review = plain(row["review"]),
+                earlier = dates.dropLast(1), added = date(row["date added"]), rating = rating(row["star rating"]), review = plain(row["review"]),
             )
         }
 
@@ -215,13 +216,16 @@ fun Log.importing(items: List<BookImport.Item>, now: Long = System.currentTimeMi
     val added = items.sortedByDescending { it.added ?: LocalDate.MIN }.mapIndexed { i, item ->
         val pages = if (item.isAudio) 0 else item.pages.coerceIn(0, 20_000)
         val isFinished = item.status == BookStatus.FINISHED
+        fun noon(day: LocalDate) = day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
         Book(
             title = item.title, author = item.author, totalPages = pages, currentPage = if (isFinished) pages else 0,
             color = CoverColor.of(i % CoverColor.entries.size), status = item.status,
             format = if (item.isAudio) BookFormat.AUDIO else BookFormat.PRINT,
             // Added now, so older reads don't earn pictures.
             addedAt = now - i,
-            finishedAt = if (isFinished) item.finished?.atTime(12, 0)?.atZone(zone)?.toInstant()?.toEpochMilli() else null,
+            finishedAt = if (isFinished) item.finished?.let(::noon) else null,
+            // A book that is being read again keeps every earlier finish.
+            pastFinishes = (item.earlier + listOfNotNull(item.finished.takeUnless { isFinished })).map(::noon),
             isbn = item.isbn, rating = item.rating, review = item.review, needsDetails = true,
         )
     }

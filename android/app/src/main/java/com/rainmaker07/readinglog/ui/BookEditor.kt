@@ -110,18 +110,19 @@ fun BookEditor(model: AppModel, screen: Screen.EditBook) {
             }
             Card {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Choice(BookStatus.entries, draft.status, { it.title }) { status ->
-                        val isStartingAgain = status == BookStatus.READING && book?.status == BookStatus.FINISHED && draft.status != status
+                    StatusRow(draft.status) { status ->
+                        // Taking a finished book off the shelf starts it again from the beginning.
+                        val isStartingAgain = book?.status == BookStatus.FINISHED && draft.status == BookStatus.FINISHED && status != draft.status
                         draft = (if (isStartingAgain) draft.fromTheStart() else draft).copy(status = status)
                     }
-                    if (draft.status == BookStatus.READING) {
+                    if (draft.status == BookStatus.READING || draft.status == BookStatus.STOPPED) {
                         if (draft.format == BookFormat.AUDIO) {
                             Duration("Listened so far", draft.placeHours, draft.placeMinutes) { h, m -> draft = draft.copy(placeHours = h, placeMinutes = m) }
                         } else {
                             NumberField("Current page", draft.currentPage, Modifier.fillMaxWidth()) { draft = draft.copy(currentPage = it) }
                         }
-                        ToggleRow("Finish by a date", draft.hasTarget) { draft = draft.copy(hasTarget = it) }
-                        if (draft.hasTarget) {
+                        if (draft.status == BookStatus.READING) ToggleRow("Finish by a date", draft.hasTarget) { draft = draft.copy(hasTarget = it) }
+                        if (draft.status == BookStatus.READING && draft.hasTarget) {
                             DayRow("Date", draft.target, model.today, isPast = false) { draft = draft.copy(target = it) }
                             Text(draft.dailyNeed(model.today), color = quiet)
                         }
@@ -167,6 +168,21 @@ private fun Duration(label: String, hours: Int?, minutes: Int?, onChange: (Int?,
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberField("Hours", hours, Modifier.weight(1f)) { onChange(it, minutes) }
             NumberField("Minutes", minutes, Modifier.weight(1f)) { onChange(hours, it) }
+        }
+    }
+}
+
+/** Four shelves don't fit side by side, so they open as a list. */
+@Composable
+private fun StatusRow(status: BookStatus, onPick: (BookStatus) -> Unit) {
+    var isOpen by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Shelf", Modifier.weight(1f))
+        Box {
+            TextButton({ isOpen = true }) { Text(status.title) }
+            DropdownMenu(isOpen, { isOpen = false }) {
+                for (option in BookStatus.entries) DropdownMenuItem({ Text(option.title) }, { isOpen = false; onPick(option) })
+            }
         }
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +80,16 @@ fun SessionScreen(model: AppModel) {
         }
     }
     val elapsed = session?.elapsed(now) ?: 0
+    fun finish() {
+        if (session == null || book == null) {
+            model.discardSession()
+            model.back()
+        } else {
+            val time = session.elapsed(System.currentTimeMillis())
+            model.pauseSession()
+            model.open(Screen.LogPlace(book.id, time))
+        }
+    }
 
     Surface(Modifier.fillMaxSize(), color = rgb(0x0B3B3E), contentColor = Color.White) {
         Column(
@@ -120,16 +132,7 @@ fun SessionScreen(model: AppModel) {
                     Text(if (isRunning) " Pause" else " Resume", style = MaterialTheme.typography.titleMedium)
                 }
                 Button(
-                    {
-                        if (session == null || book == null) {
-                            model.discardSession()
-                            model.back()
-                        } else {
-                            val time = session.elapsed(System.currentTimeMillis())
-                            model.pauseSession()
-                            model.open(Screen.LogPlace(book.id, time))
-                        }
-                    },
+                    ::finish,
                     Modifier.weight(1f).height(60.dp), colors = ButtonDefaults.buttonColors(Sun, Ink),
                 ) {
                     Icon(Icons.Filled.Check, null, Modifier.size(20.dp))
@@ -138,6 +141,14 @@ fun SessionScreen(model: AppModel) {
             }
         }
     }
+    // A timer that has run for hours was probably forgotten.
+    if (session?.isForgotten(now) == true && model.screens.lastOrNull() == Screen.Reading) AlertDialog(
+        onDismissRequest = model::confirmSession,
+        title = { Text("Still reading?") },
+        text = { Text("The timer has been running for ${elapsed.hoursMinutes}. You can correct the time when you log it.") },
+        confirmButton = { TextButton(model::confirmSession) { Text("Yes, keep going") } },
+        dismissButton = { TextButton(::finish) { Text("No, I stopped") } },
+    )
     if (isAsking) Confirm("Discard this session?", "The time won't be added to your log.", "Discard", { isAsking = false }) {
         model.discardSession()
         model.back()

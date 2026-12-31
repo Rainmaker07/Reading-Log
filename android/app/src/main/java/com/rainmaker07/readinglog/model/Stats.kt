@@ -154,7 +154,7 @@ fun Log.earned(stats: Stats, today: LocalDate): Set<Picture> {
     val full = stats.fullDays()
     val streak = stats.longestStreak(today)
     // Books finished before they were added belong on the shelf, but earn no pictures.
-    val finished = books.count { it.status == BookStatus.FINISHED && (it.finishedAt ?: 0) >= it.addedAt - DAY }
+    val finished = books.count { book -> book.finishes.any { it >= book.addedAt - DAY } }
     return Picture.entries.filter { it in settings.unlocked || it.isUnlocked(full, streak, finished) }.toSet()
 }
 

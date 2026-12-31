@@ -85,5 +85,5 @@ data class Recap(
 
 /** Books finished from `from` up to `until`, in the order they were finished. */
 fun List<Book>.finishedBetween(from: LocalDate, until: LocalDate, zone: ZoneId): List<Book> =
-    filter { book -> book.status == BookStatus.FINISHED && book.finishedAt?.toDay(zone)?.let { it >= from && it < until } == true }
-        .sortedBy { it.finishedAt }
+    flatMap { book -> book.finishes.filter { val day = it.toDay(zone); day >= from && day < until }.map { it to book } }
+        .sortedBy { it.first }.map { it.second }

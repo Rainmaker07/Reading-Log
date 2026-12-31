@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +56,7 @@ private fun percent(value: Double) = "${(value * 100).toInt()}%"
 @Composable
 fun ReadingRoomScreen(model: AppModel) = Bright {
     val together = model.together
+    KeepTogetherFresh(together)
     val me = together.mine()
     val everyone = listOf(me) + together.friends
     val shelf = everyone.flatMap { it.events.orEmpty() }.filter { it.kind == "finished" }.sortedBy { it.date }
@@ -100,7 +103,7 @@ fun ReadingRoomScreen(model: AppModel) = Bright {
             title = { Text("Recommend which book?") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (book in model.log.books.filter { it.status != BookStatus.WANT_TO_READ }.sortedByDescending { it.addedAt }.take(6)) {
+                    for (book in model.log.books.filter { it.status == BookStatus.READING || it.status == BookStatus.FINISHED }.sortedByDescending { it.addedAt }.take(6)) {
                         TextButton({ together.recommend(book, person.member); recommending = null }) { Text(book.title) }
                     }
                 }
@@ -116,10 +119,8 @@ fun BuddyScreen(model: AppModel, id: String) = Bright {
     val together = model.together
     val buddy = together.buddies.firstOrNull { it.id == id }
     var page by remember { mutableStateOf("Plan") }
-    LaunchedEffect(id) {
-        together.updateReads()
-        together.refresh()
-    }
+    LaunchedEffect(id) { together.updateReads() }
+    KeepTogetherFresh(together)
     Sheet(buddy?.title ?: "Buddy read", model::back, Lilac, Ink) {
         if (buddy != null) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Choice(listOf("Plan", "Margins", "Us"), page, { it }) { page = it }
@@ -245,7 +246,14 @@ private fun Us(model: AppModel, buddy: Buddy, mine: BuddyRead, readers: List<Pai
                 for (emoji in FEELINGS) Pill(emoji, felt == emoji) { together.edit(buddy.id) { it.copy(feelings = it.feelings + (at to emoji)) } }
             }
             OutlinedTextField(favourite, { favourite = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Favourite character so far") }, singleLine = true)
-            if (favourite != mine.favourites[at].orEmpty()) Pill("Save") { together.edit(buddy.id) { it.copy(favourites = it.favourites + (at to favourite)) } }
+            // Kept without being asked, when you move on or leave.
+            val typed by rememberUpdatedState(favourite)
+            val stored by rememberUpdatedState(mine.favourites[at].orEmpty())
+            fun keep() {
+                if (typed != stored) together.edit(buddy.id) { it.copy(favourites = it.favourites + (at to typed)) }
+            }
+            DisposableEffect(at) { onDispose(::keep) }
+            if (favourite != mine.favourites[at].orEmpty()) Pill("Save", onClick = ::keep)
             // Theirs show once you have answered, so neither of you follows the other.
             if (felt != null) for ((person, read) in readers) {
                 read.feelings[at]?.let { Text("${person.name}: $it ${read.favourites[at].orEmpty()}") }
@@ -258,9 +266,7 @@ private fun Us(model: AppModel, buddy: Buddy, mine: BuddyRead, readers: List<Pai
         val book = together.bookFor(buddy)
         if (book != null) {
             Small("Your rating")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (stars in 1..5) Pill("★ $stars", book.rating == stars.toDouble()) { model.rate(book, stars.toDouble()) }
-            }
+            StarRating(book.rating) { model.rate(book, it) }
         }
         for ((person, read) in readers) if (read.percent >= 0.995) {
             Text("${person.name}: ${if (read.rating > 0) "${read.rating} ★" else "not rated yet"}")

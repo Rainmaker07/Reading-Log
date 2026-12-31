@@ -19,6 +19,7 @@ import com.rainmaker07.readinglog.data.Covers
 import com.rainmaker07.readinglog.data.Database
 import com.rainmaker07.readinglog.data.OpenLibrary
 import com.rainmaker07.readinglog.data.Web
+import com.rainmaker07.readinglog.model.Backup
 import com.rainmaker07.readinglog.model.Book
 import com.rainmaker07.readinglog.model.BookFormat
 import com.rainmaker07.readinglog.model.BookStatus
@@ -31,9 +32,11 @@ import com.rainmaker07.readinglog.model.ReadingSettings
 import com.rainmaker07.readinglog.model.Session
 import com.rainmaker07.readinglog.model.Stats
 import com.rainmaker07.readinglog.model.deleting
+import com.rainmaker07.readinglog.model.editing
 import com.rainmaker07.readinglog.model.importing
 import com.rainmaker07.readinglog.model.keepEarned
 import com.rainmaker07.readinglog.model.logging
+import com.rainmaker07.readinglog.model.noting
 import com.rainmaker07.readinglog.model.quickAdding
 import com.rainmaker07.readinglog.model.saving
 import com.rainmaker07.readinglog.model.undoingLast
@@ -41,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import org.json.JSONException
 import java.io.IOException
 import java.time.LocalDate
@@ -65,6 +69,7 @@ sealed interface Screen {
     data object ReadingRoom : Screen
     data class BuddyPage(val id: String) : Screen
     data object NewBuddy : Screen
+    data class BookPage(val id: String) : Screen
     data class PickCover(val title: String, val author: String, val onPick: (ByteArray) -> Unit) : Screen
     data class DayDetail(val day: LocalDate) : Screen
     /** From `from` up to, but not including, `until`. */
@@ -94,8 +99,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var showTour by mutableStateOf(!seen.getBoolean("fullTourSeen", false))
     var showNews by mutableStateOf(seen.getBoolean("fullTourSeen", false) && seenNews < WhatsNew.latest)
     val screens = mutableStateListOf<Screen>()
-    /** Title of the book that was just finished. */
-    var finished by mutableStateOf<String?>(null)
+    /** The book that was just finished. */
+    var finishedId by mutableStateOf<String?>(null)
+    /** A backup that has been read and waits for a yes. */
+    var restoring by mutableStateOf<Backup?>(null)
+    /** Something worth saying that isn't a failure to save. */
+    var notice by mutableStateOf<String?>(null)
     var problem by mutableStateOf<String?>(null)
     /** A file that has been read and waits for a yes. */
     var found by mutableStateOf<BookImport?>(null)
@@ -111,17 +120,56 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         fillDetails()
     }
 
-    /** Reads the chosen export. Nothing is added until it is confirmed. */
-    fun openExport(file: Uri) = viewModelScope.launch {
-        val text = withContext(Dispatchers.IO) {
+    private suspend fun text(file: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            getApplication<Application>().contentResolver.openInputStream(file)?.use { it.readBytes().decodeToString() }
+        } catch (e: IOException) {
+            null
+        } catch (e: SecurityException) {
+            null
+        }
+    }
+
+    /** Writes everything, covers included, to the chosen file. */
+    fun backUp(file: Uri) = viewModelScope.launch {
+        val now = log
+        val isSaved = withContext(Dispatchers.IO) {
             try {
-                getApplication<Application>().contentResolver.openInputStream(file)?.use { it.readBytes().decodeToString() }
+                val data = Backup.text(now, covers::read).toByteArray()
+                getApplication<Application>().contentResolver.openOutputStream(file, "wt")?.use { it.write(data) } != null
             } catch (e: IOException) {
-                null
+                false
             } catch (e: SecurityException) {
-                null
+                false
             }
         }
+        notice = if (isSaved) "Your backup is saved." else "The backup couldn't be written there."
+    }
+
+    /** Reads the chosen backup. Nothing changes until it is confirmed. */
+    fun openBackup(file: Uri) = viewModelScope.launch {
+        val backup = text(file)?.let { withContext(Dispatchers.Default) { Backup.of(it) } }
+        if (backup == null) notice = "This file is not a Reading Log backup from an Android phone." else restoring = backup
+    }
+
+    /** Puts the backup in place of everything, or changes nothing if that fails. */
+    fun restore(backup: Backup) {
+        restoring = null
+        val old = log.books.mapNotNull { it.cover }.toSet()
+        try {
+            for ((name, data) in backup.covers) covers.write(name, data)
+        } catch (e: IOException) {
+            problem = "That couldn't be saved. Check that your phone has free space, then try again."
+            return
+        }
+        if (!change(backup.log, null)) return
+        for (name in old - backup.covers.keys) covers.delete(name)
+        fillDetails()
+    }
+
+    /** Reads the chosen export. Nothing is added until it is confirmed. */
+    fun openExport(file: Uri) = viewModelScope.launch {
+        val text = text(file)
         val books = text?.let(BookImport::of)
         if (books == null) problem = "This doesn't look like an export from Goodreads or StoryGraph." else found = books
     }
@@ -265,12 +313,38 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun add(book: Book): Boolean = change(log.copy(books = log.books + book)).also { if (it) fillDetails() }
 
     fun setPages(bookId: String, pages: Int) {
-        change(log.copy(books = log.books.map { if (it.id == bookId) it.copy(totalPages = pages) else it }))
+        edit(bookId) { it.copy(totalPages = pages) }
     }
 
+    private fun edit(bookId: String, edit: (Book) -> Book) =
+        change(log.copy(books = log.books.map { if (it.id == bookId) edit(it) else it }))
+
     fun rate(book: Book, stars: Double) {
-        change(log.copy(books = log.books.map { if (it.id == book.id) it.copy(rating = stars) else it }))
+        edit(book.id) { it.copy(rating = stars) }
         together.updateReads()
+    }
+
+    fun review(book: Book, text: String) {
+        edit(book.id) { it.copy(review = text.trim()) }
+    }
+
+    /** Also makes it the book the quick buttons add to. */
+    private fun begin(bookId: String, edit: (Book) -> Book) {
+        change(log.copy(books = log.books.map { if (it.id == bookId) edit(it) else it }, settings = log.settings.copy(currentBookId = bookId)))
+    }
+
+    fun startReading(book: Book) = begin(book.id) { it.copy(status = BookStatus.READING) }
+
+    fun readAgain(book: Book) = begin(book.id) { it.readAgain() }
+
+    fun showOnToday(book: Book) = begin(book.id) { it }
+
+    fun stopReading(book: Book) {
+        edit(book.id) { it.stopped() }
+    }
+
+    fun addNote(book: Book, note: String, isQuote: Boolean, page: Int) {
+        if (note.isNotBlank()) change(log.noting(book, note.trim(), isQuote, page))
     }
 
     /** Call before goals change, so that a higher goal takes no picture away. */
@@ -285,15 +359,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Logging and ending the session are saved together, so a session can never be logged twice. */
-    fun logPlace(bookId: String, pages: Int, seconds: Int, audioAdvance: Int, note: String, date: Long, endsSession: Boolean): Boolean {
-        val result = log.logging(log.book(bookId), pages, seconds, audioAdvance, note, date, zone = zone)
+    fun logPlace(
+        bookId: String, pages: Int, seconds: Int, audioAdvance: Int, note: String, date: Long, endsSession: Boolean, isDateChosen: Boolean,
+        isQuote: Boolean, quotePage: Int,
+    ): Boolean {
+        // An untouched session that ran past midnight counts for both days.
+        val running = session.takeIf { endsSession && !isDateChosen }
+        val now = System.currentTimeMillis()
+        val parts = running?.takeIf { it.elapsed(now) == seconds }?.parts(now, zone).orEmpty()
+        val result = if (parts.size > 1) log.logging(parts, bookId, pages, audioAdvance, note, zone, isQuote, quotePage)
+        else log.logging(
+            log.book(bookId), pages, seconds, audioAdvance, note, parts.firstOrNull()?.date ?: date, zone = zone,
+            isQuote = isQuote, quotePage = quotePage,
+        )
         val isSaved = change(result?.first ?: log, if (endsSession) null else session)
         if (isSaved) result?.second?.let(::celebrate)
         return isSaved
     }
 
     private fun celebrate(entry: Entry) {
-        if (entry.finishedBook) finished = log.book(entry.bookId)?.title
+        if (entry.finishedBook) finishedId = entry.bookId
     }
 
     fun undoLast() {
@@ -301,11 +386,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun delete(entry: Entry) {
-        change(log.deleting(entry))
+        change(log.deleting(entry, zone))
+    }
+
+    fun edit(entry: Entry, pages: Int, seconds: Int, date: Long, note: String, isQuote: Boolean, quotePage: Int): Boolean =
+        change(log.editing(entry, pages, seconds, date, note, isQuote, quotePage, zone))
+
+    /** Reading added to a day that has passed. */
+    fun addEntry(bookId: String?, pages: Int, seconds: Int, date: Long, note: String, isQuote: Boolean, quotePage: Int, movesBook: Boolean): Boolean {
+        val book = log.book(bookId)
+        val moves = book != null && book.status == BookStatus.READING && movesBook
+        val advance = if (moves && book?.isAudio == true) (seconds * book.speed).roundToInt() else 0
+        val result = log.logging(
+            book, pages, seconds, advance, note, date, zone = zone, movesBook = moves, isQuote = isQuote, quotePage = quotePage,
+        ) ?: return false
+        val isSaved = change(result.first)
+        if (isSaved) celebrate(result.second)
+        return isSaved
     }
 
     fun delete(book: Book) {
-        if (change(log.deleting(book), session?.takeIf { it.bookId != book.id })) covers.delete(book.cover)
+        if (change(log.deleting(book), session?.takeIf { it.bookId != book.id })) {
+            covers.delete(book.cover)
+            screens.remove(Screen.BookPage(book.id))
+        }
     }
 
     fun startSession(book: Book): Boolean =
@@ -326,6 +430,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun pauseSession() {
         change(nextSession = session?.paused(System.currentTimeMillis()))
+    }
+
+    /** Yes, still reading. */
+    fun confirmSession() {
+        change(nextSession = session?.copy(confirmedAt = System.currentTimeMillis()))
     }
 
     fun discardSession() {

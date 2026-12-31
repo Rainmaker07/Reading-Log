@@ -49,7 +49,9 @@ data class BookDraft(
     val page: Int get() = (currentPage ?: 0).coerceIn(0, pageCount)
     val audioLength: Int get() = seconds(hours, minutes)
     val audioPosition: Int get() = min(audioLength, seconds(placeHours, placeMinutes))
-    val isValid: Boolean get() = title.isNotBlank() && (if (format == BookFormat.AUDIO) audioLength > 0 else pageCount > 0)
+    /** The length only has to be known while you are reading. */
+    val isValid: Boolean
+        get() = title.isNotBlank() && (status != BookStatus.READING || if (format == BookFormat.AUDIO) audioLength > 0 else pageCount > 0)
 
     /** Pages or minutes a day to finish by the chosen date. */
     fun dailyNeed(today: LocalDate): String {
@@ -108,6 +110,8 @@ fun Log.saving(draft: BookDraft, bookId: String?, cover: String? = null, now: Lo
         cover = cover ?: start.cover,
         genre = draft.genre,
     )
+    // Taking it off the shelf keeps the date it was finished.
+    if (old?.status == BookStatus.FINISHED && draft.status != BookStatus.FINISHED) book = book.copy(pastFinishes = old.finishes)
     book = when (draft.status) {
         BookStatus.FINISHED -> book.copy(
             currentPage = book.totalPages,
@@ -115,8 +119,14 @@ fun Log.saving(draft: BookDraft, bookId: String?, cover: String? = null, now: Lo
             finishedAt = if (old?.status == BookStatus.FINISHED) old.finishedAt else now,
         )
         BookStatus.READING -> book.copy(
+            rereadFrom = if (old?.status == BookStatus.FINISHED) now else book.rereadFrom,
             currentPage = draft.page,
             // The fields only hold whole minutes, so leave the exact place alone unless they changed.
+            audioPosition = if (book.audioPosition / 60 != draft.audioPosition / 60) draft.audioPosition else book.audioPosition,
+            finishedAt = null,
+        )
+        BookStatus.STOPPED -> book.copy(
+            currentPage = draft.page,
             audioPosition = if (book.audioPosition / 60 != draft.audioPosition / 60) draft.audioPosition else book.audioPosition,
             finishedAt = null,
         )

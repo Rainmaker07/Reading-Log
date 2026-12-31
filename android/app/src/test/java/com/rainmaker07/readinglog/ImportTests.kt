@@ -22,7 +22,7 @@ class ImportTests {
     @Test fun readsGoodreads() {
         val books = BookImport.of(goodreads)!!
         assertEquals("Goodreads", books.source)
-        assertEquals(1, books.unfinished)
+        assertEquals(BookStatus.STOPPED, books.items.single { it.title == "Ulysses" }.status)
         val dune = books.items[0]
         assertEquals("9780441172719", dune.isbn)
         assertEquals("Frank Herbert", dune.author)
@@ -58,7 +58,7 @@ class ImportTests {
     @Test fun importingTwiceAddsNothingAndEarnsNothing() {
         val books = BookImport.of(goodreads)!!
         val log = Log().importing(books.new(emptyList()))
-        assertEquals(2, log.books.size)
+        assertEquals(3, log.books.size)
         assertEquals(emptyList<BookImport.Item>(), books.new(log.books))
         assertEquals(687, log.books.first { it.title.startsWith("Dune") }.currentPage)
     }
