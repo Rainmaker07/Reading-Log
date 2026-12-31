@@ -3,6 +3,9 @@ package com.rainmaker07.readinglog.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,7 +71,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 private enum class WrappedCard(val color: CoverColor) {
-    INTRO(CoverColor.PLUM), AMOUNT(CoverColor.AMBER), BEST_DAY(CoverColor.BLUE), TOP_BOOK(CoverColor.TEAL),
+    INTRO(CoverColor.PLUM), AMOUNT(CoverColor.AMBER), BEST_DAY(CoverColor.BLUE), TOP_BOOK(CoverColor.TEAL), READ(CoverColor.GREEN),
     BOOKS(CoverColor.PINK), HABIT(CoverColor.INK), SUMMARY(CoverColor.TOMATO),
 }
 
@@ -77,12 +80,15 @@ private enum class WrappedCard(val color: CoverColor) {
 fun WrappedScreen(model: AppModel, screen: Screen.Wrapped) {
     val recap = remember(model.stats, screen, model.today) { Recap.of(model.stats, model.zone, screen.from, screen.until, model.today) }
     val finished = model.log.books.finishedBetween(screen.from, screen.until, model.zone)
-    val topBook = model.log.book(recap.topBookId)
+    // The books read, the one read most first.
+    val read = recap.books.mapNotNull { time -> model.log.book(time.id)?.let { it to time } }
+    val topBook = read.firstOrNull()?.first
     val cards = buildList {
         add(WrappedCard.INTRO)
         if (!recap.isEmpty) add(WrappedCard.AMOUNT)
         if (recap.daysRead > 1 && recap.bestDay != null) add(WrappedCard.BEST_DAY)
         if (topBook != null) add(WrappedCard.TOP_BOOK)
+        if (read.size > 1) add(WrappedCard.READ)
         if (finished.isNotEmpty()) add(WrappedCard.BOOKS)
         if (recap.daysRead > 1) add(WrappedCard.HABIT)
         add(WrappedCard.SUMMARY)
@@ -146,6 +152,10 @@ fun WrappedScreen(model: AppModel, screen: Screen.Wrapped) {
                             Sentence(book.author)
                             if (book.rating > 0) Sentence("★".repeat(book.rating.toInt()) + if (book.rating % 1 >= 0.5) "½" else "")
                         }
+                        WrappedCard.READ -> {
+                            Headline("What you read", 34)
+                            ReadList(model, read, 5, 52.dp)
+                        }
                         WrappedCard.BOOKS -> {
                             Headline("You finished ${finished.size.of("book")}", 34)
                             FinishedCovers(model, finished.takeLast(16), if (finished.size <= 4) 110.dp else if (finished.size <= 9) 82.dp else 62.dp)
@@ -161,7 +171,7 @@ fun WrappedScreen(model: AppModel, screen: Screen.Wrapped) {
                                     drawing.record { this@drawWithContent.drawContent() }
                                     drawLayer(drawing)
                                 },
-                            ) { SummaryCard(model, screen.title, recap, finished) }
+                            ) { SummaryCard(model, screen.title, recap, finished, read) }
                             Button({
                                 scope.launch { share(context, drawing.toImageBitmap().asAndroidBitmap(), screen.title) }
                             }) {
@@ -219,9 +229,30 @@ private fun FinishedCovers(model: AppModel, books: List<Book>, width: Dp) {
     }
 }
 
+@Composable
+private fun ReadList(model: AppModel, read: List<Pair<Book, Recap.BookTime>>, limit: Int, width: Dp) {
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        for ((book, time) in read.take(limit)) {
+            Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                // Square and tall covers take the same room.
+                Box(Modifier.size(width, width * 1.5f), Alignment.Center) { CoverView(book, model.covers, width) }
+                Column(Modifier.weight(1f)) {
+                    Text(book.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val amounts = listOfNotNull(
+                        if (time.pages > 0) time.pages.of("page") else null,
+                        if (time.seconds >= 60) time.seconds.hoursMinutes else null,
+                    )
+                    Text(amounts.joinToString(" · "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (read.size > limit) Text("and ${read.size - limit} more", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 /** Also drawn into the picture that is shared. */
 @Composable
-private fun SummaryCard(model: AppModel, title: String, recap: Recap, finished: List<Book>) {
+private fun SummaryCard(model: AppModel, title: String, recap: Recap, finished: List<Book>, read: List<Pair<Book, Recap.BookTime>>) {
     val seconds = recap.readingSeconds + recap.listeningSeconds
     Surface(Modifier.fillMaxWidth(), color = SunGround, contentColor = Ink) {
         Column(Modifier.padding(22.dp), Arrangement.spacedBy(16.dp)) {
@@ -243,7 +274,7 @@ private fun SummaryCard(model: AppModel, title: String, recap: Recap, finished: 
                 Amount("${recap.longestStreak}", "in a row", Modifier.weight(1f))
                 if (recap.fullDays > 0) Amount("${recap.fullDays}", if (recap.fullDays == 1) "goal met" else "goals met", Modifier.weight(1f))
             }
-            if (finished.isNotEmpty()) FinishedCovers(model, finished.takeLast(4), 56.dp)
+            ReadList(model, read, 4, 40.dp)
             Text("Reading Log", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D1D1F))
         }
     }

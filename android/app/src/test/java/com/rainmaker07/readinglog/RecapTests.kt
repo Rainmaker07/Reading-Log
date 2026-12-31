@@ -26,6 +26,7 @@ class RecapTest {
         assertEquals(june(2), recap.bestDay?.date)
         assertEquals(Recap.TimeOfDay.EVENING, recap.favouriteTime)
         assertEquals("b", recap.topBookId)
+        assertEquals(listOf(Recap.BookTime("b", 30, 0), Recap.BookTime("a", 17, 0)), recap.books)
     }
 }
 

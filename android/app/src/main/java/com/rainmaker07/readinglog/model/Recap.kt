@@ -16,9 +16,14 @@ data class Recap(
     val longestStreak: Int,
     val bestDay: Day?,
     val favouriteTime: TimeOfDay?,
-    /** The book that took the most reading. */
-    val topBookId: String?,
+    /** The books read, the one that took the most reading first. */
+    val books: List<BookTime>,
 ) {
+    val topBookId: String? get() = books.firstOrNull()?.id
+
+    /** How much of one book was read in this time. */
+    data class BookTime(val id: String, val pages: Int, val seconds: Int)
+
     data class Day(val date: LocalDate, val pages: Int, val seconds: Int)
 
     enum class TimeOfDay(val words: String) {
@@ -57,7 +62,10 @@ data class Recap(
             val bestDay = days.maxByOrNull { d -> stats.entries(d).sumOf(::weight) }
                 ?.let { d -> Day(d, stats.entries(d).sumOf { it.pages }, stats.entries(d).sumOf { it.seconds }) }
             val byTime = entries.groupBy { TimeOfDay.of(Instant.ofEpochMilli(it.time).atZone(zone).hour) }.mapValues { it.value.sumOf(::weight) }
-            val byBook = entries.filter { it.bookId != null }.groupBy { it.bookId!! }.mapValues { it.value.sumOf(::weight) }
+            val books = entries.filter { it.bookId != null }.groupBy { it.bookId!! }.entries
+                .map { (id, read) -> BookTime(id, read.sumOf { it.pages }, read.sumOf { it.seconds }) to read.sumOf(::weight) }
+                .sortedWith(compareByDescending<Pair<BookTime, Double>> { it.second }.thenByDescending { it.first.id })
+                .map { it.first }
 
             return Recap(
                 pages = entries.sumOf { it.pages },
@@ -69,7 +77,7 @@ data class Recap(
                 longestStreak = best,
                 bestDay = bestDay,
                 favouriteTime = TimeOfDay.entries.filter { it in byTime }.maxByOrNull { byTime.getValue(it) },
-                topBookId = byBook.entries.maxWithOrNull(compareBy<Map.Entry<String, Double>>({ it.value }, { it.key }))?.key,
+                books = books,
             )
         }
     }
