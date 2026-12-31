@@ -10,6 +10,9 @@ It keeps ratings, reviews and quotes, imports Goodreads and StoryGraph exports, 
 
 ## TestFlight
 
+Before each upload the build revokes the development certificates that earlier builds left behind
+(`ci/revoke_certificates.py`), as Apple only allows a few.
+
 Every push runs the tests on a GitHub Mac runner. If they pass, the build is signed and uploaded for internal testers once these repository secrets exist:
 
 | Secret | Value |
