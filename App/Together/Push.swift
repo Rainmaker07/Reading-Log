@@ -13,7 +13,21 @@ enum Push {
     }
 }
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    /// Tapping one of the group's notifications opens Together, where it plays.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler done: @escaping () -> Void) {
+        let isTogether = response.notification.request.content.userInfo["together"] != nil
+        if isTogether { Task { @MainActor in TogetherStore.shared.openRequested = true } }
+        done()
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         TogetherStore.shared.push = deviceToken.map { String(format: "%02x", $0) }.joined()
     }

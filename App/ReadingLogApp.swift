@@ -91,6 +91,23 @@ struct RootView: View {
     @State private var tab = AppTab.today
     @State private var showSession = false
     @State private var finishRequested = false
+    @AppStorage("tourSeen") private var tourSeen = false
+    @AppStorage("seenNews") private var seenNews = 0
+    @State private var showTour = false
+    @State private var showNews = false
+    @State private var showAdd = false
+    @State private var wantsToAdd = false
+
+    /// Demo runs stay on the app itself, unless a test asks for one of these.
+    private func welcome() {
+        let asked = ProcessInfo.processInfo.arguments
+        if Demo.isOn {
+            showTour = asked.contains("-tour")
+            showNews = asked.contains("-news")
+        } else if session.state == nil {
+            if !tourSeen { showTour = true } else if seenNews < News.latest { showNews = true }
+        }
+    }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -104,6 +121,34 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showSession) {
             SessionView(finishRequested: $finishRequested)
+        }
+        // On views of their own, so that they don't get in each other's way.
+        .background {
+            Color.clear.fullScreenCover(isPresented: $showTour, onDismiss: { if wantsToAdd { wantsToAdd = false; showAdd = true } }) {
+                TourView { addBook in
+                    if !Demo.isOn { tourSeen = true; seenNews = News.latest }
+                    wantsToAdd = addBook
+                    showTour = false
+                }
+            }
+        }
+        .background {
+            Color.clear.fullScreenCover(isPresented: $showNews) {
+                NewsView(since: seenNews) {
+                    if !Demo.isOn { seenNews = News.latest }
+                    showNews = false
+                }
+            }
+        }
+        .background {
+            Color.clear.sheet(isPresented: $showAdd) { NavigationStack { BookSearchView() }.closesForSession() }
+        }
+        .onAppear(perform: welcome)
+        .onChange(of: TogetherStore.shared.openRequested, initial: true) {
+            if TogetherStore.shared.openRequested {
+                TogetherStore.shared.openRequested = false
+                tab = .together
+            }
         }
         .onChange(of: scenePhase, initial: true) {
             // Opens the session, which then asks. A form that is open is not taken away.

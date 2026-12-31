@@ -141,7 +141,19 @@ struct TogetherView: View {
             .refreshable { await together.refresh() }
             .foregroundStyle(Color.ink)
             .pastel(.sun, Pastel.sunLow)
-            .overlay { if let moment { MomentView(moment: moment, today: today) { self.moment = nil }.id(moment.id) } }
+            .overlay {
+                if let moment {
+                    MomentView(moment: moment, today: today) {
+                        self.moment = nil
+                        playArrival()
+                    }
+                    .id(moment.id)
+                }
+            }
+            .onChange(of: together.friends, initial: true) { playArrival() }
+            .onChange(of: isVisible) { playArrival() }
+            .onChange(of: scenePhase) { playArrival() }
+            .onChange(of: showInvite || showNewBuddy) { playArrival() }
             .navigationTitle("Together")
             .toolbar {
                 if together.code != nil {
@@ -296,12 +308,21 @@ struct TogetherView: View {
 
     private func cheer(_ friend: Profile, day: String) {
         together.cheer(friend.member, day: day)
-        moment = Moment(isNudge: false, me: together.myProfile, friend: friend)
+        moment = Moment(isNudge: false, sender: together.myProfile, receiver: friend)
     }
 
     private func nudge(_ friend: Profile) {
         together.nudge(friend.member)
-        moment = Moment(isNudge: true, me: together.myProfile, friend: friend)
+        moment = Moment(isNudge: true, sender: together.myProfile, receiver: friend)
+    }
+
+    /// Plays what friends have sent you, one after the other, while you are looking.
+    private func playArrival() {
+        let day = Stats.dayKey(today, .current)
+        guard moment == nil, isVisible, scenePhase == .active, !showInvite, !showNewBuddy,
+              let arrived = together.arrival(day: day) else { return }
+        together.markPlayed(arrived.friend.member, isNudge: arrived.isNudge, day: day)
+        moment = Moment(isNudge: arrived.isNudge, sender: arrived.friend, receiver: together.myProfile, isIncoming: true)
     }
 
     /// As wide as it is allowed, so that buttons match.

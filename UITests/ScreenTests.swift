@@ -36,6 +36,34 @@ final class ScreenTests: XCTestCase {
 
     private func total(_ app: XCUIApplication) -> String { app.staticTexts["total"].label }
 
+    func testTourAndNews() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-tour"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Get started"].waitForExistence(timeout: 20))
+        snap("40-tour-1")
+        app.buttons["Get started"].tap()
+        for page in 2...6 {
+            XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 5))
+            sleep(1)
+            snap("40-tour-\(page)")
+            app.buttons["Next"].tap()
+        }
+        XCTAssertTrue(app.buttons["Start reading"].waitForExistence(timeout: 5))
+        sleep(1)
+        snap("40-tour-7")
+        app.buttons["Start reading"].tap()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 10))
+
+        app.terminate()
+        app.launchArguments = ["-demo", "-news"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Got it"].waitForExistence(timeout: 20))
+        snap("41-news")
+        app.buttons["Got it"].tap()
+        XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 10))
+    }
+
     func testLoggingAndTabs() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["total"].waitForExistence(timeout: 20))

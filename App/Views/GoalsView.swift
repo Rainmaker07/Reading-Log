@@ -9,6 +9,7 @@ struct GoalsView: View {
     @State private var showEdit = false
     @State private var showChallenges = false
     @State private var editing: Book?
+    @State private var showTour = false
 
     private let calendar = Calendar.current
 
@@ -29,11 +30,21 @@ struct GoalsView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Goals")
-            .toolbar { Button("Edit goals", systemImage: "slider.horizontal.3") {
-                // Raising a goal must not take away pictures already earned.
-                settings.value.keepEarned(stats, books: books)
-                showEdit = true
-            } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("How it works", systemImage: "questionmark") { showTour = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit goals", systemImage: "slider.horizontal.3") {
+                        // Raising a goal must not take away pictures already earned.
+                        settings.value.keepEarned(stats, books: books)
+                        showEdit = true
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showTour) {
+                TourView(isReplay: true) { _ in showTour = false }.closesForSession()
+            }
             .sheet(isPresented: $showEdit) { GoalEditor().closesForSession() }
             .sheet(isPresented: $showChallenges) { ChallengesView().closesForSession() }
             .sheet(item: $editing) { BookPage(book: $0).closesForSession() }

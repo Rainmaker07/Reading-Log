@@ -32,6 +32,8 @@ final class TogetherStore {
         var told: Set<String> = []
         /// Weeks in which the group reached its page goal.
         var goalWeeks: Set<String> = []
+        /// The day each cheer or nudge from a friend was last played.
+        var played: [String: String] = [:]
 
         init() {}
 
@@ -49,7 +51,7 @@ final class TogetherStore {
             try read(.cheers, &cheers); try read(.friends, &friends); try read(.picture, &picture); try read(.color, &color)
             try read(.reactions, &reactions); try read(.comments, &comments); try read(.nudges, &nudges)
             try read(.recommendations, &recommendations); try read(.buddies, &buddies); try read(.reads, &reads)
-            try read(.told, &told); try read(.goalWeeks, &goalWeeks)
+            try read(.told, &told); try read(.goalWeeks, &goalWeeks); try read(.played, &played)
         }
     }
 
@@ -64,6 +66,8 @@ final class TogetherStore {
     private(set) var isBusy = false
     /// A code that arrived by link and has not been joined yet.
     var pendingCode: String?
+    /// A notification was tapped, so Together should be shown.
+    var openRequested = false
     /// This iPhone's address for notifications.
     @ObservationIgnored var push: String? { didSet { if push != oldValue { publishSoon() } } }
 
@@ -237,6 +241,20 @@ final class TogetherStore {
     func cheer(_ member: String, day: String) {
         change { $0.cheers[member] = day }
         send("reaction", to: member)
+    }
+
+    /// A cheer or nudge a friend sent you today that has not been played yet.
+    func arrival(day: String) -> (friend: Profile, isNudge: Bool)? {
+        for friend in friends {
+            if friend.cheers[saved.member] == day, saved.played["cheer/\(friend.member)"] != day { return (friend, false) }
+            if friend.nudges?[saved.member].map(Calendar.current.isDateInToday) == true,
+               saved.played["nudge/\(friend.member)"] != day { return (friend, true) }
+        }
+        return nil
+    }
+
+    func markPlayed(_ member: String, isNudge: Bool, day: String) {
+        saved.played["\(isNudge ? "nudge" : "cheer")/\(member)"] = day
     }
 
     func recommend(_ book: Book, to member: String) {

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// What plays after a cheer or a nudge: your friend's animal jumps for joy,
-/// or a book flies over from you and bumps it.
+/// What plays for a cheer or a nudge, for the one who sends it and the one who gets it:
+/// the receiver's animal jumps for joy, or a book flies over from the sender and bumps it.
 struct Moment: Identifiable {
     let id = UUID()
     let isNudge: Bool
-    let me: Profile
-    let friend: Profile
+    let sender: Profile
+    let receiver: Profile
+    /// Sent to you, rather than by you.
+    var isIncoming = false
 }
 
 struct MomentView: View {
@@ -20,7 +22,10 @@ struct MomentView: View {
     private static let movement = 1.6, stay = 2.4
 
     private var banner: String {
-        moment.isNudge ? "\(moment.friend.name) has been nudged 📚" : "Hooray, \(moment.friend.name)! 👏"
+        if moment.isIncoming {
+            return moment.isNudge ? "\(moment.sender.name) nudged you 📚" : "\(moment.sender.name) cheered you! 👏"
+        }
+        return moment.isNudge ? "\(moment.receiver.name) has been nudged 📚" : "Hooray, \(moment.receiver.name)! 👏"
     }
 
     var body: some View {
@@ -54,12 +59,13 @@ struct MomentView: View {
         let jump: Double = jumping ? abs(sin((t - 0.1) * .pi * 2 / 0.7)) * 55 : 0
         let tilt: Double = moment.isNudge ? shake : (jumping ? sin(t * 14) * 5 : 0)
         return ZStack {
-            Portrait(profile: moment.me, today: today, height: 130).position(x: 85, y: 150)
-            Portrait(profile: moment.friend, today: today, height: 130)
+            Portrait(profile: moment.sender, today: today, height: 130).position(x: 85, y: 150)
+            Portrait(profile: moment.receiver, today: today, height: 130)
                 .rotationEffect(.degrees(tilt))
                 .position(x: 215 + shake, y: 150 - jump)
-            Text("You").font(.subheadline.bold()).position(x: 85, y: 235)
-            Text(moment.friend.name).font(.subheadline.bold()).lineLimit(1).frame(width: 130).position(x: 215, y: 235)
+            Text(moment.isIncoming ? moment.sender.name : "You").font(.subheadline.bold()).lineLimit(1)
+                .frame(width: 130).position(x: 85, y: 235)
+            Text(moment.isIncoming ? "You" : moment.receiver.name).font(.subheadline.bold()).lineLimit(1).frame(width: 130).position(x: 215, y: 235)
             if moment.isNudge { book(t) } else { hearts(t) }
             let from = moment.isNudge ? 0.5 : 0.35
             if t > from {
