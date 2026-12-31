@@ -43,6 +43,31 @@ extension View {
     func inkButton() -> some View { modifier(InkButton()) }
 }
 
+/// Headphones for an audiobook, a book for one that is read.
+struct FormatBadge: View {
+    let isAudio: Bool
+
+    var body: some View {
+        Image(systemName: isAudio ? "headphones" : "book.fill")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 20, height: 20)
+            .background(Color.ink, in: .circle)
+            .accessibilityLabel(isAudio ? "Audiobook" : "Book")
+    }
+}
+
+extension View {
+    /// Marks a cover with the book's format, where it is known.
+    @ViewBuilder func formatBadge(_ isAudio: Bool?) -> some View {
+        if let isAudio {
+            overlay(alignment: .bottomTrailing) { FormatBadge(isAudio: isAudio).offset(x: 6, y: 6) }
+        } else {
+            self
+        }
+    }
+}
+
 /// A round letter in someone's colour.
 struct Avatar: View {
     var profile: Profile
@@ -358,7 +383,9 @@ struct TogetherView: View {
             NavigationLink { BuddyView(buddy: buddy) } label: {
                 HStack(spacing: 12) {
                     CoverView(title: buddy.title, author: buddy.author, color: CoverColor(rawValue: buddy.color) ?? .teal,
-                              data: together.book(for: buddy)?.coverData, width: 44)
+                              data: together.book(for: buddy)?.coverData ?? buddy.cover, width: 44,
+                              isAudio: together.book(for: buddy)?.isAudio ?? buddy.audio ?? false)
+                    .formatBadge(together.book(for: buddy)?.isAudio ?? buddy.audio)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Buddy read").font(.footnote.bold()).foregroundStyle(CoverColor.plum.color)
                         Text(buddy.title).font(.headline).lineLimit(2)

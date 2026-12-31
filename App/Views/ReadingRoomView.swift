@@ -59,7 +59,10 @@ struct ReadingRoomView: View {
             Portrait(profile: person, today: today, height: 170, book: true)
             Text(isMe ? "You" : person.name).font(.headline)
             if let title = person.bookTitle {
-                Text(title).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
+                HStack(spacing: 4) {
+                    if let isAudio = person.bookAudio { FormatBadge(isAudio: isAudio) }
+                    Text(title).font(.footnote).lineLimit(2).multilineTextAlignment(.center)
+                }
                 ProgressLine(value: person.bookPercent ?? 0).frame(width: 90)
             }
             if !isMe {

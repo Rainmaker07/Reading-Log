@@ -23,6 +23,9 @@ struct Profile: Codable, Equatable, Identifiable {
         /// Who a recommendation is for.
         var to: String?
         var text: String?
+        /// A small copy of the book's cover.
+        var cover: Data?
+        var audio: Bool?
     }
 
     struct Comment: Codable, Equatable, Identifiable {
@@ -45,6 +48,8 @@ struct Profile: Codable, Equatable, Identifiable {
         var weeks: Int
         /// Notes and answers stay hidden until you have read that far.
         var strict: Bool
+        var cover: Data?
+        var audio: Bool?
     }
 
     struct Note: Codable, Equatable, Identifiable {
@@ -81,6 +86,7 @@ struct Profile: Codable, Equatable, Identifiable {
     var streak: Int?
     var bookTitle: String?
     var bookAuthor: String?
+    var bookAudio: Bool?
     var challenges: [Goal]?
     var shared: Shared?
     /// Pages this week, only while there is a shared goal.

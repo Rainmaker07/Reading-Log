@@ -262,7 +262,7 @@ final class TogetherStore {
 
     func startBuddy(_ book: Book, weeks: Int, strict: Bool) {
         let buddy = Profile.Buddy(title: book.title, author: book.author, pages: book.totalPages, color: book.colorRaw,
-                                  started: Date(), weeks: weeks, strict: strict)
+                                  started: Date(), weeks: weeks, strict: strict, cover: book.coverData.flatMap { Self.feedCovers[$0] }, audio: book.isAudio)
         change {
             $0.buddies = Array(($0.buddies + [buddy]).suffix(10))
             $0.reads[buddy.id] = .init()
@@ -344,8 +344,9 @@ final class TogetherStore {
         if saved.sharesBook, let book = Store.currentBook(in: context, settings: settings) {
             profile.bookTitle = book.title
             profile.bookAuthor = book.author
+            profile.bookAudio = book.isAudio
             profile.bookPercent = book.progress
-            profile.bookCover = book.coverData.flatMap(thumbnail)
+            profile.bookCover = book.coverData.flatMap { thumbnail($0) }
             if let session, session.isRunning { profile.timerStart = session.clockStart }
         }
         if saved.sharesChallenges {
@@ -359,7 +360,10 @@ final class TogetherStore {
             }
             profile.challenges = goals
         }
-        if saved.sharesFinished { profile.events = events(books, streak: saved.sharesStreak ? stats.streak(today: now) : 0, now: now, calendar) + saved.recommendations }
+        if saved.sharesFinished {
+            let news = events(books, streak: saved.sharesStreak ? stats.streak(today: now) : 0, now: now, calendar) + saved.recommendations
+            profile.events = withBookDetails(news, books)
+        }
         let week = weekKey(now, calendar)
         profile.shared = saved.shared.flatMap { $0.week == week ? $0 : nil }
         profile.weekPages = weekPages(stats, now: now)
@@ -393,9 +397,26 @@ final class TogetherStore {
         return Array(events.sorted { $0.date > $1.date }.prefix(30))
     }
 
-    private nonisolated static func thumbnail(_ data: Data) -> Data? {
+    /// News says whether the book is listened to. The newest also carries its cover,
+    /// so that the others see it too. Only the newest, as everything shared has to stay small.
+    private static func withBookDetails(_ news: [Profile.Event], _ books: [Book]) -> [Profile.Event] {
+        let newest = Set(news.sorted { $0.date > $1.date }.prefix(12).map(\.id))
+        return news.map { event in
+            let same = books.filter { $0.title == event.title && $0.author == event.author }
+            guard let book = same.first(where: { $0.coverData != nil }) ?? same.first else { return event }
+            var event = event
+            event.audio = book.isAudio
+            if newest.contains(event.id), let data = book.coverData { event.cover = feedCovers[data] }
+            return event
+        }
+    }
+
+    /// Made once for each cover, as this is asked for often.
+    private nonisolated static let feedCovers = Memo<Data, Data?> { thumbnail($0, width: 120) }
+
+    private nonisolated static func thumbnail(_ data: Data, width: CGFloat = 60) -> Data? {
         guard let image = UIImage(data: data), image.size.width > 0 else { return nil }
-        let size = CGSize(width: 60, height: (60 * image.size.height / image.size.width).rounded())
+        let size = CGSize(width: width, height: (width * image.size.height / image.size.width).rounded())
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in

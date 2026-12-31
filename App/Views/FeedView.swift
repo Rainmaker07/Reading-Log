@@ -6,6 +6,7 @@ struct FeedView: View {
     var me: Profile
 
     @Environment(\.modelContext) private var context
+    @Query private var books: [Book]
     @State private var together = TogetherStore.shared
     @State private var replying: Post?
     @State private var reply = ""
@@ -118,7 +119,8 @@ struct FeedView: View {
             HStack(alignment: .top, spacing: 12) {
                 if post.event.kind != .streak {
                     CoverView(title: post.event.title, author: post.event.author,
-                              color: CoverColor(rawValue: post.event.color) ?? .tomato, data: nil, width: 42)
+                              color: CoverColor(rawValue: post.event.color) ?? .tomato, data: cover(post.event), width: 42, isAudio: isAudio(post.event) ?? false)
+                        .formatBadge(isAudio(post.event))
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(words(post)).font(.subheadline.bold())
@@ -134,6 +136,15 @@ struct FeedView: View {
             buttons(post, reactions: reactions)
         }
         .panel()
+    }
+
+    private func isAudio(_ event: Profile.Event) -> Bool? {
+        event.audio ?? books.first { $0.title.localizedCaseInsensitiveCompare(event.title) == .orderedSame }?.isAudio
+    }
+
+    /// The cover that came with the news, or your own copy's if you have the book.
+    private func cover(_ event: Profile.Event) -> Data? {
+        event.cover ?? books.first { $0.coverData != nil && $0.title.localizedCaseInsensitiveCompare(event.title) == .orderedSame }?.coverData
     }
 
     private func buttons(_ post: Post, reactions: [String]) -> some View {
