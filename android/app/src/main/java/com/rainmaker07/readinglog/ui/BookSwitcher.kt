@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.UnfoldMore
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.model.Book
 
 /** The arrows beside the current book, and the sheet of books they open. */
@@ -45,7 +47,9 @@ fun SwitchBook(model: AppModel) {
     IconButton({ isOpen = true }) { Icon(Icons.Filled.UnfoldMore, "Switch book") }
     if (!isOpen) return
     val current = model.log.currentBook
-    ModalBottomSheet({ isOpen = false }) {
+    // The sheet wears the colours of the Today screen.
+    val theme = model.log.settings.picture.theme
+    ModalBottomSheet({ isOpen = false }, containerColor = rgb(theme.backdrop), contentColor = theme.onLower) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             Arrangement.spacedBy(10.dp),
@@ -55,7 +59,10 @@ fun SwitchBook(model: AppModel) {
                 isOpen = false
                 model.updateSettings { it.copy(currentBookId = book.id) }
             }
-            OutlinedButton({ isOpen = false; model.open(Screen.AddBook) }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            OutlinedButton(
+                { isOpen = false; model.open(Screen.AddBook) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.onLower),
+            ) {
                 Icon(Icons.Filled.Add, null)
                 Text("  Add a book", fontWeight = FontWeight.Bold)
             }
@@ -68,8 +75,8 @@ fun SwitchBook(model: AppModel) {
 private fun SwitcherRow(model: AppModel, book: Book, isCurrent: Boolean, onPick: () -> Unit) {
     Surface(
         onPick, Modifier.fillMaxWidth().semantics { selected = isCurrent },
-        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-        border = if (isCurrent) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface) else null,
+        shape = RoundedCornerShape(24.dp), color = model.log.settings.picture.theme.panel, contentColor = model.log.settings.picture.theme.onLower,
+        border = if (isCurrent) BorderStroke(2.5.dp, model.log.settings.picture.theme.onLower) else null,
     ) {
         Row(Modifier.padding(14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Box {
