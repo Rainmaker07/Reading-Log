@@ -139,7 +139,8 @@ final class TogetherStore {
         waiting?.cancel()
         waiting = Task {
             try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { await refresh() }
+            // On its own, so that the next change only cancels the wait, not what is being sent.
+            if !Task.isCancelled { Task { await refresh() } }
         }
     }
 
@@ -165,8 +166,13 @@ final class TogetherStore {
             problem = nil
             unlockAnimals(mine, now: now)
             await tell(mine, now: now)
+        } catch is CancellationError {
+            // Left the screen before it was done. Nothing is wrong.
+        } catch let error as URLError where error.code == .cancelled {
         } catch {
-            problem = "Couldn't reach your group. It will try again."
+            // The number tells a refused request from a connection that dropped.
+            let number = if case TogetherError.server(let status) = error { status } else { (error as NSError).code }
+            problem = "Couldn't reach your group. It will try again. (\(number))"
         }
     }
 
