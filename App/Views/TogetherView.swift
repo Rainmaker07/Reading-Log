@@ -329,6 +329,7 @@ struct InviteView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var together = TogetherStore.shared
     @State private var confirmLeave = false
+    @State private var copied = false
 
     private var message: String {
         "Read with me in Reading Log. Open Together, tap \u{201C}Join with a code\u{201D} and paste this: \(together.saved.code ?? "")"
@@ -339,7 +340,18 @@ struct InviteView: View {
             Form {
                 Section {
                     ShareLink(item: message) { Label("Send the invite", systemImage: "square.and.arrow.up") }
-                    Button("Copy the invite", systemImage: "doc.on.doc") { UIPasteboard.general.string = message }
+                    Button(copied ? "Code copied" : "Copy the invite code", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                        UIPasteboard.general.string = together.saved.code
+                        copied = true
+                    }
+                    // Lights up for a moment, so you can see the tap worked.
+                    .listRowBackground(copied ? Color.accentColor.opacity(0.22) : nil)
+                    .sensoryFeedback(.success, trigger: copied) { _, now in now }
+                    .task(id: copied) {
+                        guard copied else { return }
+                        try? await Task.sleep(for: .seconds(2))
+                        if !Task.isCancelled { copied = false }
+                    }
                 } footer: { Text("Anyone with this code can join and see what you share, so only send it to people you trust.") }
                 Section("You") {
                     TextField("Your name", text: Binding(get: { together.saved.name },
