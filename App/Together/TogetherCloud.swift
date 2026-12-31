@@ -8,7 +8,7 @@ protocol TogetherTransport: Sendable {
     func save(_ data: Data, member: String, room: String, push: String?) async throws
     func fetch(room: String) async throws -> [(member: String, data: Data)]
     func delete(member: String, room: String) async throws
-    func notify(room: String, kind: String, to: String?) async
+    func notify(room: String, kind: String, to: String?, name: String) async
 }
 
 enum TogetherSetup {
@@ -97,13 +97,14 @@ actor FirebaseTransport: TogetherTransport {
     }
 
     /// A notification that doesn't get through is not worth a fuss.
-    func notify(room: String, kind: String, to: String?) async {
+    func notify(room: String, kind: String, to: String?, name: String) async {
         guard let url = TogetherSetup.pushURL, let token = try? await signedIn().token else { return }
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         var body = ["room": room, "kind": kind]
         body["to"] = to
+        body["name"] = name
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         _ = try? await URLSession.shared.data(for: request)
     }

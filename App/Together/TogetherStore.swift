@@ -191,7 +191,7 @@ final class TogetherStore {
         for event in mine.events ?? [] where !saved.told.contains(event.id) && now.timeIntervalSince(event.date) < 36 * 3600 {
             saved.told.insert(event.id)
             if event.kind == .finished || event.kind == .started {
-                await transport.notify(room: code.room, kind: event.kind.rawValue, to: nil)
+                await transport.notify(room: code.room, kind: event.kind.rawValue, to: nil, name: saved.name)
             }
         }
     }
@@ -200,7 +200,7 @@ final class TogetherStore {
         guard let code, !Demo.isOn else { return }
         Task {
             await refresh()
-            await transport.notify(room: code.room, kind: kind, to: to)
+            await transport.notify(room: code.room, kind: kind, to: to, name: saved.name)
         }
     }
 

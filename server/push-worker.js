@@ -4,16 +4,17 @@
 // Secrets:   APNS_KEY (the whole .p8 file), FCM_SERVICE_ACCOUNT (the whole JSON file)
 //
 // The app calls POST / with its Firebase sign-in as the bearer token and
-// {"room": "...", "kind": "finished", "to": "<member, optional>"}.
-// Only these fixed messages can be sent, and only to members of a room the caller can read.
+// {"room": "...", "kind": "finished", "to": "<member, optional>", "name": "<sender, optional>"}.
+// Only these fixed messages can be sent, with the sender's name in them, and only to
+// members of a room the caller can read. The name is not stored.
 
 const MESSAGES = {
-  finished: 'Someone in your group finished a book',
-  started: 'Someone in your group started a book',
-  reaction: 'Someone reacted to your reading',
-  nudge: 'Someone is nudging you to read',
-  note: 'There is a new note in your buddy read',
-  buddy: 'You have been invited to a buddy read',
+  finished: (name) => `${name || 'Someone in your group'} finished a book`,
+  started: (name) => `${name || 'Someone in your group'} started a book`,
+  reaction: (name) => `${name || 'Someone'} reacted to your reading`,
+  nudge: (name) => `${name || 'Someone'} is nudging you to read`,
+  note: (name) => (name ? `${name} added a note to your buddy read` : 'There is a new note in your buddy read'),
+  buddy: (name) => (name ? `${name} invited you to a buddy read` : 'You have been invited to a buddy read'),
 };
 const BUNDLE = 'com.rainmaker07.readinglog';
 
@@ -23,7 +24,9 @@ export default {
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
     let body;
     try { body = await request.json(); } catch { return new Response('Bad request', { status: 400 }); }
-    const { room, kind, to } = body || {};
+    const { room, kind, to, name } = body || {};
+    // One short line, whatever was sent.
+    const sender = typeof name === 'string' ? [...name.replace(/\p{C}+/gu, ' ').trim()].slice(0, 30).join('') : '';
     if (!token || !/^[A-Za-z0-9_-]{8,100}$/.test(room || '') || !Object.hasOwn(MESSAGES, kind)) {
       return new Response('Bad request', { status: 400 });
     }
@@ -42,9 +45,10 @@ export default {
     // Only someone who is in the room may notify it.
     if (!members.some((m) => m.id === me)) return new Response('Not allowed', { status: 403 });
 
+    const text = MESSAGES[kind](sender);
     const others = members.filter((m) => m.id !== me && m.push && (!to || m.id === to));
     const results = await Promise.allSettled(others.map((m) =>
-      m.platform === 'android' ? sendAndroid(env, m.push, MESSAGES[kind]) : sendApple(env, m.push, MESSAGES[kind])));
+      m.platform === 'android' ? sendAndroid(env, m.push, text) : sendApple(env, m.push, text)));
     const sent = results.filter((r) => r.status === 'fulfilled' && r.value).length;
     return Response.json({ sent, of: others.length });
   },
