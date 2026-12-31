@@ -425,6 +425,7 @@ fun InviteScreen(model: AppModel) = Bright {
     val saved = together.saved
     val context = LocalContext.current
     var isLeaving by remember { mutableStateOf(false) }
+    var isCopied by remember { mutableStateOf(false) }
     val message = "Read with me in Reading Log. Open Together, tap “Join with a code” and paste this: ${saved.code.orEmpty()}"
 
     Sheet("Invite and privacy", model::back, SunGround, Ink) {
@@ -434,9 +435,22 @@ fun InviteScreen(model: AppModel) = Bright {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
                     context.startActivity(Intent.createChooser(send, "Send the invite"))
                 }, Modifier.fillMaxWidth()) { Text("Send the invite") }
-                OutlinedButton({
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Invite", message))
-                }, Modifier.fillMaxWidth()) { Text("Copy the invite") }
+                // Lights up for a moment, so you can see the tap worked.
+                LaunchedEffect(isCopied) {
+                    if (isCopied) {
+                        delay(2000)
+                        isCopied = false
+                    }
+                }
+                OutlinedButton(
+                    {
+                        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Invite code", saved.code.orEmpty()))
+                        isCopied = true
+                    },
+                    Modifier.fillMaxWidth(),
+                    colors = if (isCopied) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    else ButtonDefaults.outlinedButtonColors(),
+                ) { Text(if (isCopied) "Code copied ✓" else "Copy the invite code") }
                 Small("Anyone with this code can join and see what you share, so only send it to people you trust.")
             }
             Panel {
