@@ -94,11 +94,11 @@ class Cloud(context: Context) {
     }
 
     /** A notification that doesn't get through is not worth a fuss. */
-    suspend fun notify(room: String, kind: String, to: String?) {
+    suspend fun notify(room: String, kind: String, to: String?, name: String) {
         if (!BuildConfig.PUSH_URL.startsWith("https://")) return
         try {
             member()
-            send(BuildConfig.PUSH_URL, "POST", JSONObject().put("room", room).put("kind", kind).put("to", to).toString(), token)
+            send(BuildConfig.PUSH_URL, "POST", JSONObject().put("room", room).put("kind", kind).put("to", to).put("name", name).toString(), token)
         } catch (e: IOException) {
             return
         }

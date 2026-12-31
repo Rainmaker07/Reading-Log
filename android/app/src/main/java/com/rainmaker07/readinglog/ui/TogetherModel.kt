@@ -232,7 +232,7 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         for (item in mine.events.orEmpty()) {
             if (item.id in saved.told || System.currentTimeMillis() - item.date >= 36 * 3600_000L) continue
             keep(saved.copy(told = saved.told + item.id))
-            if (item.kind == "finished" || item.kind == "started") cloud.notify(code.room, item.kind, null)
+            if (item.kind == "finished" || item.kind == "started") cloud.notify(code.room, item.kind, null, saved.name)
         }
     }
 
@@ -240,7 +240,7 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
         val code = code ?: return
         model.viewModelScope.launch {
             refresh()
-            cloud.notify(code.room, kind, to)
+            cloud.notify(code.room, kind, to, saved.name)
         }
     }
 
