@@ -116,12 +116,15 @@ jobs:
         env:
           ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          # Email addresses separated by commas. Without them, the group "readers" gets the build.
+          TESTERS: ${{ secrets.ANDROID_TESTERS }}
         run: |
           if [ -z "$ACCOUNT" ] || [ -z "$APP_ID" ]; then
             echo "::warning::FIREBASE_SERVICE_ACCOUNT is not set, so the testers were not sent this build"
             exit 0
           fi
+          if [ -n "$TESTERS" ]; then to=(--testers "$TESTERS"); else to=(--groups readers); fi
           printf '%s' "$ACCOUNT" > "$RUNNER_TEMP/account.json"
           GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/account.json" npx --yes firebase-tools@14 appdistribution:distribute ReadingLog.apk \
-            --app "$APP_ID" --groups readers --release-notes "Build ${{ github.run_number }}"
+            --app "$APP_ID" "${to[@]}" --release-notes "Build ${{ github.run_number }}"
           echo "::notice::Build ${{ github.run_number }} sent to the testers"
