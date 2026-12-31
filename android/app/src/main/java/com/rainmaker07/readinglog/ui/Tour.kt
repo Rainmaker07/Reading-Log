@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.rainmaker07.readinglog.art.Detail
 import com.rainmaker07.readinglog.model.FillLayer
 import com.rainmaker07.readinglog.art.Ink
+import com.rainmaker07.readinglog.art.color
 import com.rainmaker07.readinglog.art.Kind
 import com.rainmaker07.readinglog.art.Picture
 import com.rainmaker07.readinglog.art.PictureView

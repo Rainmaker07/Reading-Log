@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.rainmaker07.readinglog.art.Ink
 import com.rainmaker07.readinglog.model.Profile
 import java.time.LocalDate
 import kotlin.math.PI
