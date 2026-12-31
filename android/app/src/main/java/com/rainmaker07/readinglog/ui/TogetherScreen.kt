@@ -9,6 +9,8 @@ import android.os.Build
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -139,6 +141,28 @@ private fun Avatar(person: Profile) {
     }
 }
 
+@Composable
+private fun Wide(text: String, isEnabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick, modifier, enabled = isEnabled, shape = CircleShape, color = Soft, contentColor = Ink) {
+        Text(text, Modifier.fillMaxWidth().padding(vertical = 14.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    }
+}
+
+/** A button that asks which of the group it is for. */
+@Composable
+private fun WhoButton(text: String, done: String, friends: List<Profile>, isOpen: (Profile) -> Boolean, onPick: (Profile) -> Unit) {
+    var isAsking by remember { mutableStateOf(false) }
+    val isAnyOpen = friends.any(isOpen)
+    Box(Modifier.fillMaxWidth()) {
+        Wide(if (isAnyOpen) text else done, isAnyOpen, Modifier.fillMaxWidth()) { isAsking = true }
+        DropdownMenu(isAsking, { isAsking = false }) {
+            for (friend in friends) {
+                DropdownMenuItem({ Text(friend.name) }, { isAsking = false; onPick(friend) }, enabled = isOpen(friend))
+            }
+        }
+    }
+}
+
 /** Someone's picture, filled with today's reading. */
 @Composable
 fun Portrait(person: Profile, today: LocalDate, height: Dp, book: Boolean = false) {
@@ -248,16 +272,25 @@ private fun Group(model: AppModel) {
     val pair = friends.maxOfOrNull { pairStreak(me.days.orEmpty(), it.days.orEmpty(), today) } ?: 0
     if (pair > 0) Text("Pair streak: ${pair.of("day")} 🔥", fontWeight = FontWeight.Bold, color = Ink)
 
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open the reading room") { model.open(Screen.ReadingRoom) }, Arrangement.spacedBy(8.dp)) {
-        for (person in listOf(me) + friends.take(if (friends.size > 2) 2 else 1)) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Portrait(person, today, if (friends.size > 1) 120.dp else 170.dp)
-                val total = if (person.day == today.toString()) person.total ?: 0 else 0
-                Text(if (person.goal == null) "–" else "$total", fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
-                Text(if (person.member == me.member) "You" else person.name, fontWeight = FontWeight.Bold, maxLines = 1, color = Ink)
-                person.goal?.let { Small(if (total >= it) "full!" else "of $it ${person.unit ?: "pages"}") }
-                person.streak?.let { Small("🔥 ${it.of("day")}") }
+    // Two of you stand side by side, and a bigger group in rows of three.
+    val everyone = listOf(me) + friends
+    Column(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Open the reading room") { model.open(Screen.ReadingRoom) },
+        Arrangement.spacedBy(16.dp),
+    ) {
+        val across = if (everyone.size > 2) 3 else 2
+        for (row in everyone.chunked(across)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            for (person in row) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Portrait(person, today, if (everyone.size > 2) 120.dp else 170.dp)
+                    val total = if (person.day == today.toString()) person.total ?: 0 else 0
+                    Text(if (person.goal == null) "–" else "$total", fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+                    Text(if (person.member == me.member) "You" else person.name, fontWeight = FontWeight.Bold, maxLines = 1, color = Ink)
+                    person.goal?.let { Small(if (total >= it) "full!" else "of $it ${person.unit ?: "pages"}") }
+                    person.streak?.let { Small("🔥 ${it.of("day")}") }
+                }
             }
+            if (row.size < across && everyone.size > 2) repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 
@@ -266,15 +299,20 @@ private fun Group(model: AppModel) {
         Small("Send your invite code. They show up here once they've joined.")
         Button({ model.open(Screen.Invite) }) { Text("Invite someone") }
     }
-    for (friend in friends) {
-        val cheered = together.saved.cheers[friend.member] == today.toString()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(if (cheered) "Cheered" else "👏 Cheer ${friend.name}", isEnabled = !cheered) { together.cheer(friend.member) }
-            val nudged = together.isNudged(friend.member)
-            Pill(if (nudged) "Nudged" else "📚 Nudge", isEnabled = !nudged) { together.nudge(friend.member) }
-            if (friend.cheers[me.member] == today.toString()) Small("cheered you 👏")
+    // Cheering and nudging: one even row for a friend, or two buttons that ask who.
+    fun cheered(friend: Profile) = together.saved.cheers[friend.member] == today.toString()
+    val only = friends.singleOrNull()
+    if (only != null) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            val isNudged = together.isNudged(only.member)
+            Wide(if (cheered(only)) "Cheered" else "👏 Cheer", !cheered(only), Modifier.weight(1f)) { together.cheer(only.member) }
+            Wide(if (isNudged) "Nudged" else "📚 Nudge", !isNudged, Modifier.weight(1f)) { together.nudge(only.member) }
         }
+    } else if (friends.isNotEmpty()) {
+        WhoButton("👏 Cheer someone", "Everyone cheered", friends, { !cheered(it) }) { together.cheer(it.member) }
+        WhoButton("📚 Nudge someone", "Everyone nudged", friends, { !together.isNudged(it.member) }) { together.nudge(it.member) }
     }
+    for (friend in friends) if (friend.cheers[me.member] == today.toString()) Small("${friend.name} cheered you 👏")
 
     // The group's page goal for this week, from whoever set it last.
     val week = weekKey(today)
