@@ -306,6 +306,16 @@ private fun Group(model: AppModel) {
     val friends = together.friends
     val today = model.today
     var isSettingGoal by remember { mutableStateOf(false) }
+    var moment by remember { mutableStateOf<Moment?>(null) }
+    fun cheer(friend: Profile) {
+        together.cheer(friend.member)
+        moment = Moment(false, me, friend)
+    }
+    fun nudge(friend: Profile) {
+        together.nudge(friend.member)
+        moment = Moment(true, me, friend)
+    }
+    moment?.let { MomentDialog(it, today) { moment = null } }
 
     together.problem?.let { Panel { Small(it) } }
     for (friend in friends) if (friend.nudges[me.member]?.toDay(model.zone) == today) {
@@ -347,12 +357,12 @@ private fun Group(model: AppModel) {
     if (only != null) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             val isNudged = together.isNudged(only.member)
-            Wide(if (cheered(only)) "Cheered" else "👏 Cheer", !cheered(only), Modifier.weight(1f)) { together.cheer(only.member) }
-            Wide(if (isNudged) "Nudged" else "📚 Nudge", !isNudged, Modifier.weight(1f)) { together.nudge(only.member) }
+            Wide(if (cheered(only)) "Cheered" else "👏 Cheer", !cheered(only), Modifier.weight(1f)) { cheer(only) }
+            Wide(if (isNudged) "Nudged" else "📚 Nudge", !isNudged, Modifier.weight(1f)) { nudge(only) }
         }
     } else if (friends.isNotEmpty()) {
-        WhoButton("👏 Cheer someone", "Everyone cheered", friends, { !cheered(it) }) { together.cheer(it.member) }
-        WhoButton("📚 Nudge someone", "Everyone nudged", friends, { !together.isNudged(it.member) }) { together.nudge(it.member) }
+        WhoButton("👏 Cheer someone", "Everyone cheered", friends, { !cheered(it) }) { cheer(it) }
+        WhoButton("📚 Nudge someone", "Everyone nudged", friends, { !together.isNudged(it.member) }) { nudge(it) }
     }
     for (friend in friends) if (friend.cheers[me.member] == today.toString()) Small("${friend.name} cheered you 👏")
 
