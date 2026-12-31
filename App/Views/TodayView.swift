@@ -73,7 +73,7 @@ struct TodayView: View {
         }
         .sheet(item: $rating) { BookPage(book: $0).closesForSession() }
         .sheet(isPresented: $showBooks, onDismiss: { showAdd = wantsAdd; wantsAdd = false }) {
-            BookSwitcher(books: reading, currentID: current?.id) {
+            BookSwitcher(theme: companion.theme, books: reading, currentID: current?.id) {
                 settings.value.currentBookID = $0
                 showBooks = false
             } add: {

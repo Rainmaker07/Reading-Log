@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The books being read, large enough to tell apart by their covers.
 struct BookSwitcher: View {
+    /// The sheet wears the colours of the Today screen, solid so it stays readable.
+    let theme: Companion.Theme
     let books: [Book]
     let currentID: UUID?
     let pick: (UUID) -> Void
@@ -20,10 +22,14 @@ struct BookSwitcher: View {
                 }
                 .padding(20)
             }
+            .background { theme.backdrop.ignoresSafeArea() }
             .navigationTitle("Reading now")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(theme.backdrop)
+        .foregroundStyle(theme.lowerText)
+        .preferredColorScheme(theme.isLowerDark ? .dark : .light)
     }
 
     private func row(_ book: Book) -> some View {
@@ -42,7 +48,7 @@ struct BookSwitcher: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(14)
-            .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: 24))
+            .background(theme.rowColor, in: .rect(cornerRadius: 24))
             .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary, lineWidth: isCurrent ? 2.5 : 0))
             .contentShape(.rect)
         }
