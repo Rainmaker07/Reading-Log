@@ -367,7 +367,10 @@ final class TogetherStore {
         updateReads()
         let note = Profile.Note(at: saved.reads[buddy.id]?.percent ?? 0, text: String(text.prefix(500)),
                                 quote: String(quote.prefix(300)), date: Date())
-        change { $0.reads[buddy.id]?.notes = Array((($0.reads[buddy.id]?.notes ?? []) + [note]).suffix(100)) }
+        change {
+            let notes = ($0.reads[buddy.id]?.notes ?? []) + [note]
+            $0.reads[buddy.id]?.notes = Array(notes.suffix(100))
+        }
         send("note")
     }
 
