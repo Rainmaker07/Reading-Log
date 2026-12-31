@@ -126,10 +126,11 @@ struct RootView: View {
         .background {
             Color.clear.fullScreenCover(isPresented: $showTour, onDismiss: { if wantsToAdd { wantsToAdd = false; showAdd = true } }) {
                 TourView { addBook in
-                    if !Demo.isOn { tourSeen = true; seenNews = News.latest }
                     wantsToAdd = addBook
                     showTour = false
                 }
+                // Counts as seen once shown, so closing the app halfway doesn't bring it back.
+                .onAppear { if !Demo.isOn { tourSeen = true; seenNews = News.latest } }
             }
         }
         .background {
