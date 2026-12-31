@@ -282,7 +282,7 @@ class SearchTest {
 
 class ArtTest {
     @Test fun everyPictureCanBeDrawn() {
-        assertEquals(37, Picture.entries.size)
+        assertEquals(47, Picture.entries.size)
         for (picture in Picture.entries) when (picture.kind) {
             Kind.SCENE -> assertTrue(picture.title, Scenes.of(picture).all { !it.outline.isEmpty })
             Kind.STACK -> assertNull(Artwork.of(picture))

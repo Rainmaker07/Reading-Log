@@ -52,3 +52,14 @@ class PercentAndLanguageTests {
         assertEquals(1, english.filter(listOf(found.copy(language = null))).size)
     }
 }
+
+class MilestoneTests {
+    @Test fun animalsAreEarnedByReadingWithSomeone() {
+        val friend = com.rainmaker07.readinglog.model.Profile("a", "A", 0, "2026-12-01")
+        fun earned(friends: List<com.rainmaker07.readinglog.model.Profile>, weeks: Int) = com.rainmaker07.readinglog.model.milestones(
+            "me", friends, emptyMap(), emptyList(), emptyMap(), emptyList(), emptyList(), weeks, java.time.LocalDate.of(2026, 12, 1),
+        )
+        assertEquals(0, earned(emptyList(), 9).size)
+        assertEquals(3, earned(listOf(friend), 4).size)
+    }
+}

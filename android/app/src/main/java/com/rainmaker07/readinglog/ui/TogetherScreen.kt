@@ -148,7 +148,7 @@ fun Portrait(person: Profile, today: LocalDate, height: Dp, book: Boolean = fals
     }
     PictureView(
         picture, layers, Modifier.size(height * 0.9f, height).clip(RoundedCornerShape(if (picture.kind == Kind.SCENE) 16.dp else 0.dp)),
-        detail = Detail.GLASSES, book = if (book) CoverColor.of(person.color ?: 0) else null, base = rgb(0xFFF6DD),
+        detail = Detail.FULL, book = if (book) CoverColor.of(person.color ?: 0) else null, base = rgb(0xFFF6DD),
     )
 }
 
@@ -208,7 +208,7 @@ fun TogetherScreen(model: AppModel) = Bright {
                     for (color in listOf(CoverColor.TOMATO, CoverColor.BLUE)) {
                         PictureView(
                             model.log.settings.picture, listOf(FillLayer("a", color, 0.6)), Modifier.size(90.dp, 96.dp),
-                            detail = Detail.GLASSES, base = rgb(0xFFF6DD),
+                            detail = Detail.FULL, base = rgb(0xFFF6DD),
                         )
                     }
                 }
@@ -448,7 +448,7 @@ fun InviteScreen(model: AppModel) = Bright {
                 Small("Your picture")
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
                     Pill("Same as Today", saved.picture.isEmpty()) { together.change { it.copy(picture = "") } }
-                    for (picture in Picture.entries.filter { it.kind == Kind.CREATURE }) {
+                    for (picture in Picture.entries.filter { it.kind == Kind.CREATURE && (!it.isForTogether || it in model.log.settings.unlocked) }) {
                         Pill(picture.title, saved.picture == picture.key) { together.change { it.copy(picture = picture.key) } }
                     }
                 }

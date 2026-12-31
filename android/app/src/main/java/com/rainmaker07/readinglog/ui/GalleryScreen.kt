@@ -34,6 +34,7 @@ import com.rainmaker07.readinglog.art.Detail
 import com.rainmaker07.readinglog.art.Kind
 import com.rainmaker07.readinglog.art.Picture
 import com.rainmaker07.readinglog.art.PictureView
+import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.model.CoverColor
 import com.rainmaker07.readinglog.model.FillLayer
 import com.rainmaker07.readinglog.model.earned
@@ -49,10 +50,16 @@ fun GalleryScreen(model: AppModel) = Sheet("Pictures", model::back) {
 /** Every picture in rows of three, for use inside a list. */
 fun LazyListScope.gallery(model: AppModel, onPick: () -> Unit) {
     val open = model.log.earned(model.stats, model.today)
-    val sections = listOf("Creatures" to setOf(Kind.CREATURE), "Books" to setOf(Kind.STACK, Kind.OBJECT), "Scenes" to setOf(Kind.SCENE))
-    for ((title, kinds) in sections) {
+    val creatures = Picture.entries.filter { it.kind == Kind.CREATURE }
+    val sections = listOf(
+        "Creatures" to creatures.filter { !it.isForTogether },
+        "From reading together" to creatures.filter { it.isForTogether },
+        "Books" to Picture.entries.filter { it.kind == Kind.STACK || it.kind == Kind.OBJECT },
+        "Scenes" to Picture.entries.filter { it.kind == Kind.SCENE },
+    )
+    for ((title, pictures) in sections) {
         item(title) { Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge) }
-        for (row in Picture.entries.filter { it.kind in kinds }.chunked(3)) item(row.first().key) {
+        for (row in pictures.chunked(3)) item(row.first().key) {
             Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
                 for (picture in row) {
                     Tile(picture, picture in open, picture == model.log.settings.picture, Modifier.weight(1f).fillMaxHeight()) {
@@ -87,10 +94,11 @@ private fun Tile(picture: Picture, isOpen: Boolean, isChosen: Boolean, modifier:
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             PictureView(
-                picture, if (isOpen) sample(picture) else emptyList(),
+                // The Together animals are shown off in their own colours.
+                picture, if (isOpen && picture.coat == null) sample(picture) else emptyList(),
                 Modifier.fillMaxWidth().height(104.dp).clip(RoundedCornerShape(if (picture.kind == Kind.SCENE) 16.dp else 0.dp)),
                 detail = if (isOpen) Detail.FULL else Detail.NONE,
-                base = if (isOpen) null else MaterialTheme.colorScheme.outlineVariant,
+                base = if (isOpen) picture.coat?.let(::rgb) else MaterialTheme.colorScheme.outlineVariant,
             )
             Text(picture.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(state, style = MaterialTheme.typography.bodySmall, color = quiet, textAlign = TextAlign.Center)

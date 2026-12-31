@@ -10,6 +10,8 @@ sealed interface Unlock {
     data class FullDays(val days: Int) : Unlock
     data class Streak(val days: Int) : Unlock
     data class Books(val books: Int) : Unlock
+    /** Given out by Together, then kept in the settings. */
+    data class Together(val hint: String) : Unlock
 }
 
 /** The colours of the Today screen, as 0xRRGGBB. */
@@ -46,6 +48,16 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
     DUCK("duck", "Duck", Kind.CREATURE, Unlock.FullDays(8), Theme(0xA9DDF0, 0x7CC5E0), Box(0, -10, 300, 356)),
     AXOLOTL("axolotl", "Axolotl", Kind.CREATURE, Unlock.Books(8), Theme(0xC9E9F0, 0xA5D8E3), Box(-14, 0, 334, 340)),
     DRAGON("dragon", "Dragon", Kind.CREATURE, Unlock.Books(15), Theme(0xF6D3B0, 0xEDBB8B), Box(-12, -12, 338, 356)),
+    MEERKAT("meerkat", "Meerkat", Kind.CREATURE, Unlock.Together("Be in a group with someone"), Theme(0xFFD9A0, 0xFBC578), Box(0, 0, 305, 340)),
+    RED_PANDA("redPanda", "Red panda", Kind.CREATURE, Unlock.Together("Start a buddy read"), Theme(0xBFE3A0, 0xA3D27F), Box(0, 0, 314, 340)),
+    LEMUR("lemur", "Ring-tailed lemur", Kind.CREATURE, Unlock.Together("Read on the same day as them, 5 times"), Theme(0xD8C8F2, 0xC3AFE8), Box(0, 0, 316, 340)),
+    TOUCAN("toucan", "Toucan", Kind.CREATURE, Unlock.Together("Write 10 buddy-read notes"), Theme(0xBDE7EE, 0x9BD6E0), Box(0, 0, 300, 359)),
+    CHAMELEON("chameleon", "Chameleon", Kind.CREATURE, Unlock.Together("Finish a book they finished"), Theme(0xFFE08A, 0xF9CE5E), Box(0, 0, 315, 340)),
+    OKAPI("okapi", "Okapi", Kind.CREATURE, Unlock.Together("Hit the group goal 4 weeks"), Theme(0xC4E3C8, 0xA8D3AE), Box(0, -4, 300, 344)),
+    QUOKKA("quokka", "Quokka", Kind.CREATURE, Unlock.Together("Send 10 reactions"), Theme(0xB8DDF5, 0x93CBEF), Box(0, 0, 314, 340)),
+    FENNEC("fennec", "Fennec fox", Kind.CREATURE, Unlock.Together("Both read 7 days in a row"), Theme(0xF6D3B0, 0xEDBB8B), Box(0, -28, 315, 368)),
+    PANGOLIN("pangolin", "Pangolin", Kind.CREATURE, Unlock.Together("Hit the group goal once"), Theme(0xBDE7D8, 0x9DD6C2), Box(0, 0, 323, 340)),
+    NARWHAL("narwhal", "Narwhal", Kind.CREATURE, Unlock.Together("Finish 3 buddy reads"), Theme(0xCFC3F0, 0xB7A7E6), Box(0, -42, 323, 382)),
     STACK("stack", "Paper stack", Kind.STACK, Unlock.Free, Theme(0xFF7A5F, 0x8F2413, isLowerDark = true), Box(0, 0, 300, 330)),
     OPEN_BOOK("openBook", "Open book", Kind.OBJECT, Unlock.Free, Theme(0xFFD98A, 0xF6C35C), Box(0, 34, 320, 310)),
     BOOKSHELF("bookshelf", "Bookshelf", Kind.OBJECT, Unlock.Books(6), Theme(0xF3DDC2, 0xE3C49E), Box(0, 0, 320, 340)),
@@ -64,6 +76,24 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
     /** Unfilled body colour. */
     val base: Int get() = if (this == CAT || this == MOUSE) 0xFFF1CC else 0xFFFFFF
 
+    val isForTogether: Boolean get() = unlock is Unlock.Together
+
+    /** The animal's own colour, to show it off in the gallery. */
+    val coat: Int?
+        get() = when (this) {
+            MEERKAT -> 0xD99A4E
+            RED_\1ANDA -> 0xD4572E
+            LEMUR -> 0x8A93A3
+            TOUCAN -> 0x2B2D42
+            CHAMELEON -> 0x3BA55C
+            OKAPI -> 0x6B3426
+            QUOKKA -> 0xA9743F
+            FENNEC -> 0xE0B25E
+            PANGOLIN -> 0xB0703A
+            NARWHAL -> 0x4A90B8
+            else -> null
+        }
+
     val fullMessage: String
         get() = when (kind) {
             Kind.CREATURE -> "$title is full!"
@@ -77,6 +107,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
             is Unlock.FullDays -> "Meet your goal on ${unlock.days} days"
             is Unlock.Streak -> "Read ${unlock.days} days in a row"
             is Unlock.Books -> "Finish " + unlock.books.of("book")
+            is Unlock.Together -> unlock.hint
         }
 
     fun isUnlocked(fullDays: Int, longestStreak: Int, books: Int): Boolean = when (unlock) {
@@ -84,6 +115,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
         is Unlock.FullDays -> fullDays >= unlock.days
         is Unlock.Streak -> longestStreak >= unlock.days
         is Unlock.Books -> books >= unlock.books
+        is Unlock.Together -> false
     }
 
     companion object {

@@ -35,6 +35,7 @@ import com.rainmaker07.readinglog.model.read
 import com.rainmaker07.readinglog.model.string
 import com.rainmaker07.readinglog.model.strings
 import com.rainmaker07.readinglog.model.map
+import com.rainmaker07.readinglog.model.milestones
 import com.rainmaker07.readinglog.model.toDay
 import com.rainmaker07.readinglog.model.toJson
 import com.rainmaker07.readinglog.model.weekKey
@@ -74,6 +75,8 @@ data class TogetherSaved(
     val reads: Map<String, BuddyRead> = emptyMap(),
     /** News the group has been notified of. */
     val told: Set<String> = emptySet(),
+    /** Weeks in which the group reached its page goal. */
+    val goalWeeks: Set<String> = emptySet(),
 ) {
     fun toJson(): String = JSONObject()
         .put("code", code).put("member", member).put("name", name).put("sharesPicture", sharesPicture)
@@ -83,7 +86,7 @@ data class TogetherSaved(
         .put("reactions", JSONObject(reactions)).put("comments", array(comments) { it.toJson() })
         .put("nudges", JSONObject(nudges)).put("recommendations", array(recommendations) { it.toJson() })
         .put("buddies", array(buddies) { it.toJson() }).put("reads", JSONObject(reads.mapValues { it.value.toJson() }))
-        .put("told", JSONArray(told.toList())).toString()
+        .put("told", JSONArray(told.toList())).put("goalWeeks", JSONArray(goalWeeks.toList())).toString()
 
     companion object {
         fun of(text: String?): TogetherSaved {
@@ -99,6 +102,7 @@ data class TogetherSaved(
                     json.map("nudges") { o, k -> o.getLong(k) }, json.optJSONArray("recommendations")?.objects(::news).orEmpty(),
                     json.optJSONArray("buddies")?.objects(::buddy).orEmpty(), json.map("reads") { o, k -> read(o.getJSONObject(k)) },
                     json.optJSONArray("told")?.let { all -> List(all.length()) { all.getString(it) } }.orEmpty().toSet(),
+                    json.optJSONArray("goalWeeks")?.let { all -> List(all.length()) { all.getString(it) } }.orEmpty().toSet(),
                 )
             } catch (e: JSONException) {
                 TogetherSaved()
@@ -195,12 +199,32 @@ class TogetherModel(private val app: Application, private val model: AppModel) {
             if (code.text != saved.code) return
             keep(saved.copy(friends = others))
             problem = null
+            unlockAnimals(mine)
             tell(code, mine)
         } catch (e: IOException) {
             problem = "Couldn't reach your group. It will try again."
         } finally {
             isBusy = false
         }
+    }
+
+    /** Animals that reading together has earned stay earned. */
+    private fun unlockAnimals(mine: Profile) {
+        if (saved.friends.isEmpty()) return
+        val today = model.today
+        val zone = model.zone
+        val week = weekKey(today)
+        val goal = (friends.mapNotNull { it.shared } + listOfNotNull(saved.shared)).filter { it.week == week }.maxByOrNull { it.setAt }
+        if (goal != null) {
+            val theirs = friends.filter { weekKey(it.updated.toDay(zone)) == week }.sumOf { it.weekPages ?: 0 }
+            if ((mine.weekPages ?: 0) + theirs >= goal.pages) keep(saved.copy(goalWeeks = saved.goalWeeks + week))
+        }
+        val finished = newsOf(model.log.books, 0, System.currentTimeMillis(), today, zone).filter { it.kind == "finished" }.map { it.title }
+        val earned = milestones(
+            saved.member, friends, saved.reactions, buddies, saved.reads,
+            model.log.entries.map { it.date.toDay(zone).toString() }.distinct(), finished, saved.goalWeeks.size, today,
+        )
+        if (!model.log.settings.unlocked.containsAll(earned)) model.updateSettings { it.copy(unlocked = it.unlocked + earned) }
     }
 
     /** Notifies the others once of a book that was just finished or started. */
