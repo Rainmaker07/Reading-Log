@@ -59,7 +59,9 @@ struct JourneyView: View {
             .sheet(item: $selected) { DayDetail(day: $0.date).closesForSession() }
             .fullScreenCover(isPresented: $showWrapped) {
                 WrappedView(recap: recap, title: title, finishes: books.finishes(in: interval),
-                            topBook: books.first { $0.id == recap.topBookID }).closesForSession()
+                            read: recap.books.compactMap { time in
+                                books.first { $0.id == time.id }.map { WrappedView.ReadBook(book: $0, time: time) }
+                            }).closesForSession()
             }
             .onChange(of: now) { old, new in
                 // Someone looking at the current month moves along with it.

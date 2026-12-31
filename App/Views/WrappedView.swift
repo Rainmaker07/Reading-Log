@@ -5,9 +5,23 @@ struct WrappedView: View {
     let recap: Recap
     let title: String
     let finishes: [Finish]
-    let topBook: Book?
+    /// The books read, the one read most first.
+    let read: [ReadBook]
 
-    private enum Page: Hashable { case intro, amount, bestDay, topBook, books, habit, summary }
+    struct ReadBook: Identifiable {
+        let book: Book
+        let time: Recap.BookTime
+        var id: UUID { book.id }
+
+        var amount: String {
+            [time.pages > 0 ? time.pages.of("page") : nil, time.seconds >= 60 ? time.seconds.hoursMinutes : nil]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    private var topBook: Book? { read.first?.book }
+
+    private enum Page: Hashable { case intro, amount, bestDay, topBook, read, books, habit, summary }
 
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +33,7 @@ struct WrappedView: View {
         if !recap.isEmpty { all.append(.amount) }
         if recap.daysRead > 1, recap.bestDay != nil { all.append(.bestDay) }
         if topBook != nil { all.append(.topBook) }
+        if read.count > 1 { all.append(.read) }
         if !finishes.isEmpty { all.append(.books) }
         if recap.daysRead > 1 { all.append(.habit) }
         return all + [.summary]
@@ -52,6 +67,7 @@ struct WrappedView: View {
         case .amount: .amber
         case .bestDay: .blue
         case .topBook: .teal
+        case .read: .green
         case .books: .pink
         case .habit: .ink
         case .summary: .tomato
@@ -113,6 +129,11 @@ struct WrappedView: View {
                     }
                     if topBook.rating > 0 { stars(topBook.rating) }
                 }
+            }
+        case .read:
+            VStack(spacing: 22) {
+                Text("What you read").font(.system(size: 36, weight: .heavy, design: .rounded))
+                readList(limit: 5, width: 52)
             }
         case .books:
             VStack(spacing: 22) {
@@ -202,10 +223,14 @@ struct WrappedView: View {
                 number("\(recap.longestStreak)", "in a row")
                 if recap.fullDays > 0 { number("\(recap.fullDays)", recap.fullDays == 1 ? "goal met" : "goals met") }
             }
-            Spacer(minLength: 0)
-            HStack(alignment: .bottom, spacing: 10) {
-                ForEach(finishes.suffix(4)) { CoverView(book: $0.book, width: 68) }
+            // As many of the books as there is room for.
+            ViewThatFits(in: .vertical) {
+                readList(limit: 4, width: 40)
+                readList(limit: 3, width: 40)
+                readList(limit: 2, width: 34)
+                readList(limit: 1, width: 34)
             }
+            Spacer(minLength: 0)
             Text("Reading Log").font(.system(size: 14, weight: .semibold))
         }
         .foregroundStyle(Color.ink)
@@ -213,6 +238,24 @@ struct WrappedView: View {
         .frame(maxWidth: 360, maxHeight: 640, alignment: .topLeading)
         .background(Color.sun)
         .environment(\.colorScheme, .light)
+    }
+
+    private func readList(limit: Int, width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(read.prefix(limit)) { item in
+                HStack(spacing: 12) {
+                    // Square and tall covers take the same room.
+                    CoverView(book: item.book, width: width).frame(height: width * 1.5)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.book.title).font(.headline).lineLimit(1)
+                        Text(item.amount).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if read.count > limit { Text("and \(read.count - limit) more").font(.subheadline.bold()) }
+        }
     }
 
     private func number(_ value: String, _ label: String) -> some View {

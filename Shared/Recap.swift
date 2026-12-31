@@ -3,6 +3,8 @@ import Foundation
 /// What a month or a year of reading came to.
 struct Recap {
     struct Day: Equatable { var date: Date; var pages: Int; var seconds: Int }
+    /// How much of one book was read in this time.
+    struct BookTime: Equatable { var id: UUID; var pages: Int; var seconds: Int }
     enum TimeOfDay: String, CaseIterable {
         case morning, afternoon, evening, night
 
@@ -26,8 +28,9 @@ struct Recap {
     let longestStreak: Int
     let bestDay: Day?
     let favouriteTime: TimeOfDay?
-    /// The book that took the most reading.
-    let topBookID: UUID?
+    /// The books read, the one that took the most reading first.
+    let books: [BookTime]
+    var topBookID: UUID? { books.first?.id }
 
     var isEmpty: Bool { daysRead == 0 }
 
@@ -61,12 +64,18 @@ struct Recap {
             .max { a, b in a.1.reduce(0) { $0 + weight($1) } < b.1.reduce(0) { $0 + weight($1) } }
             .map { day, entries in Day(date: day, pages: entries.reduce(0) { $0 + $1.pages }, seconds: entries.reduce(0) { $0 + $1.seconds }) }
 
-        var byTime: [TimeOfDay: Double] = [:], byBook: [UUID: Double] = [:]
+        var byTime: [TimeOfDay: Double] = [:], byBook: [UUID: (book: BookTime, weight: Double)] = [:]
         for e in entries {
             byTime[TimeOfDay(hour: calendar.component(.hour, from: e.date)), default: 0] += weight(e)
-            if let id = e.bookID { byBook[id, default: 0] += weight(e) }
+            if let id = e.bookID {
+                var so = byBook[id] ?? (BookTime(id: id, pages: 0, seconds: 0), 0)
+                so.book.pages += e.pages
+                so.book.seconds += e.seconds
+                so.weight += weight(e)
+                byBook[id] = so
+            }
         }
         favouriteTime = TimeOfDay.allCases.max { byTime[$0, default: 0] < byTime[$1, default: 0] }.flatMap { byTime[$0] == nil ? nil : $0 }
-        topBookID = byBook.max { ($0.value, $0.key.uuidString) < ($1.value, $1.key.uuidString) }?.key
+        books = byBook.values.sorted { ($0.weight, $0.book.id.uuidString) > ($1.weight, $1.book.id.uuidString) }.map(\.book)
     }
 }

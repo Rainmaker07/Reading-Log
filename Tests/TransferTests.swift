@@ -200,6 +200,7 @@ final class RecapTests: XCTestCase {
         XCTAssertEqual(recap.bestDay, .init(date: at(2026, 6, 3, 0), pages: 40, seconds: 2400))
         XCTAssertEqual(recap.favouriteTime, .evening)
         XCTAssertEqual(recap.topBookID, a)
+        XCTAssertEqual(recap.books, [.init(id: a, pages: 70, seconds: 4200), .init(id: b, pages: 0, seconds: 3600)])
     }
 
     func testAnEmptyMonth() {
