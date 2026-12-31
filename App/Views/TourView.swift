@@ -161,8 +161,7 @@ struct TourView: View {
 
     private var library: some View {
         layout("Build your library", "Search, import your history or add by hand.",
-               tags: [("magnifyingglass", "Search"), ("square.and.arrow.down", "Goodreads"),
-                      ("square.and.arrow.down", "StoryGraph"), ("headphones", "Audiobooks")]) {
+               tags: [("magnifyingglass", "Search by title or ISBN"), ("globe", "Your language"), ("square.and.arrow.down", "Goodreads"), ("square.and.arrow.down", "StoryGraph"), ("headphones", "Audiobooks"), ("photo", "Pick a cover"), ("calendar.badge.clock", "Target date")]) {
             Label("Title, author or ISBN", systemImage: "magnifyingglass").font(.subheadline).foregroundStyle(Color.gray).panel()
             HStack(spacing: -8) {
                 cover("Middlemarch", "George Eliot", .tomato, width: 92).rotationEffect(.degrees(-7))
@@ -174,7 +173,7 @@ struct TourView: View {
 
     private var logging: some View {
         layout("Log it your way", "Every page or minute colours your buddy.",
-               tags: [("timer", "Lock Screen timer"), ("square.grid.2x2", "Widgets"), ("star", "Ratings and quotes")]) {
+               tags: [("timer", "Lock Screen timer"), ("percent", "Pages, minutes or %"), ("square.grid.2x2", "Widgets"), ("arrow.uturn.backward", "Quick buttons and undo"), ("star", "Ratings and quotes"), ("bell", "Daily reminder")]) {
             buddy(.bear, [(.blue, 0.28), (.amber, 0.55)], book: .plum, height: 150)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("32").font(.system(size: 48, weight: .heavy))
@@ -192,7 +191,7 @@ struct TourView: View {
     private var goals: some View {
         let shelf: [CoverColor] = [.plum, .amber, .green, .pink, .blue, .ink, .tomato, .teal]
         return layout("Watch it grow", "Goals, streaks and a year on your shelf.",
-                      tags: [("flame", "Streaks"), ("medal", "Challenges"), ("gift", "Wrapped")]) {
+                      tags: [("flame", "Streaks and savers"), ("moon", "Rest days"), ("calendar", "Journey"), ("flag", "Challenges"), ("medal", "Badges"), ("gift", "Wrapped"), ("pawprint", "New pictures"), ("externaldrive", "Backup")]) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Books this year").font(.caption.bold())
                 Text("8 of 12").font(.title.weight(.heavy))
@@ -211,7 +210,7 @@ struct TourView: View {
 
     private var together: some View {
         layout("Read together", "With your partner or friends, on iPhone or Android.",
-               tags: [("envelope", "Private code"), ("book", "Buddy reads"), ("star", "New animals")]) {
+               tags: [("envelope", "Private code"), ("bubble.left", "Feed and reactions"), ("photo", "Covers"), ("headphones", "Audiobook symbols"), ("party.popper", "Cheers and nudges"), ("target", "Weekly goal"), ("person.2", "Reading room"), ("book", "Buddy reads"), ("hand.thumbsup", "Recommendations"), ("pawprint", "New animals")]) {
             HStack(spacing: 30) {
                 reader("You", "32", settings.value.companion, .tomato)
                 reader("Friend", "41", .bear, .teal)
@@ -312,24 +311,49 @@ private struct TagRow: View {
     let tags: [(String, String)]
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(tags[...])
-            VStack(spacing: 6) {
-                row(tags.prefix((tags.count + 1) / 2))
-                row(tags.suffix(tags.count / 2))
-            }
-            VStack(spacing: 6) { ForEach(tags.indices, id: \.self) { row(tags[$0...$0]) } }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func row(_ tags: ArraySlice<(String, String)>) -> some View {
-        HStack(spacing: 6) {
+        WrappingRows(spacing: 6) {
             ForEach(tags.indices, id: \.self) { i in
-                Label(tags[i].1, systemImage: tags[i].0).font(.caption.bold()).lineLimit(1).fixedSize()
+                Label(tags[i].1, systemImage: tags[i].0).font(.caption.bold()).lineLimit(1)
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .background(.white.opacity(0.6), in: .capsule)
             }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Lays things out in centred rows, starting a new one when the next doesn't fit.
+private struct WrappingRows: Layout {
+    var spacing: CGFloat
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [[(index: Int, size: CGSize)]] {
+        var rows: [[(index: Int, size: CGSize)]] = [[]]
+        var used: CGFloat = 0
+        for (i, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if !rows[rows.count - 1].isEmpty, used + size.width > width { rows.append([]); used = 0 }
+            rows[rows.count - 1].append((i, size))
+            used += size.width + spacing
+        }
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        let heights: [CGFloat] = rows(subviews, width: width).map { row in row.map(\.size.height).max() ?? 0 }
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(0, heights.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            let taken: CGFloat = row.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(0, row.count - 1))
+            var x = bounds.minX + (bounds.width - taken) / 2
+            for item in row {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += (row.map(\.size.height).max() ?? 0) + spacing
         }
     }
 }

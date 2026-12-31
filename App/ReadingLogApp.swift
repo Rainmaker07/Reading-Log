@@ -91,7 +91,7 @@ struct RootView: View {
     @State private var tab = AppTab.today
     @State private var showSession = false
     @State private var finishRequested = false
-    @AppStorage("tourSeen") private var tourSeen = false
+    @AppStorage("fullTourSeen") private var tourSeen = false
     @AppStorage("seenNews") private var seenNews = 0
     @State private var showTour = false
     @State private var showNews = false
