@@ -154,6 +154,7 @@ private fun Root(model: AppModel) {
                         is Screen.EditBook -> BookEditor(model, screen)
                         Screen.EditGoals -> GoalEditor(model)
                         is Screen.DayDetail -> DayScreen(model, screen.day)
+                        is Screen.Wrapped -> WrappedScreen(model, screen)
                         Screen.Streak -> StreakScreen(model)
                         Screen.Challenges -> ChallengesScreen(model)
                         Screen.NewChallenge -> NewChallengeScreen(model)

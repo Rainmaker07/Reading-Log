@@ -144,7 +144,7 @@ private fun TourPage(model: AppModel, page: Int) {
             Buddy(picture, listOf(CoverColor.TEAL to 0.26, CoverColor.TOMATO to 0.5), CoverColor.TOMATO, 250.dp)
         }
         1 -> SetUp(model)
-        2 -> Layout("Build your library", "Search, import your history or add by hand.", listOf("Search", "Goodreads", "StoryGraph", "Audiobooks")) {
+        2 -> Layout("Build your library", "Search, import your history or add by hand.", listOf("Search by title or ISBN", "Your language", "Goodreads", "StoryGraph", "Audiobooks", "Pick a cover", "Target date")) {
             Panel { Small("Title, author or ISBN", rgb(0x5F5F66)) }
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.rotate(-7f)) { CoverView("Middlemarch", "George Eliot", CoverColor.TOMATO, null, 92.dp) }
@@ -152,7 +152,7 @@ private fun TourPage(model: AppModel, page: Int) {
                 Box(Modifier.rotate(7f)) { CoverView("North and South", "Elizabeth Gaskell", CoverColor.PLUM, null, 92.dp) }
             }
         }
-        3 -> Layout("Log it your way", "Every page or minute colours your buddy.", listOf("Timer", "Quick Settings tiles", "Ratings")) {
+        3 -> Layout("Log it your way", "Every page or minute colours your buddy.", listOf("Timer", "Pages, minutes or %", "Quick Settings tiles", "Quick buttons and undo", "Ratings", "Daily reminder")) {
             Buddy(Picture.BEAR, listOf(CoverColor.BLUE to 0.28, CoverColor.AMBER to 0.55), CoverColor.PLUM, 150.dp)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("32", fontSize = 48.sp, fontWeight = FontWeight.ExtraBold)
@@ -160,7 +160,7 @@ private fun TourPage(model: AppModel, page: Int) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (amount in listOf("+1", "+5", "+10")) Tag(amount) }
         }
-        4 -> Layout("Watch it grow", "Goals, streaks and a year on your shelf.", listOf("Streaks", "Challenges", "Badges")) {
+        4 -> Layout("Watch it grow", "Goals, streaks and a year on your shelf.", listOf("Streaks and savers", "Rest days", "Journey calendar", "Challenges", "Badges", "Wrapped", "New pictures to earn")) {
             Panel {
                 Small("Books this year")
                 Text("8 of 12", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
@@ -179,7 +179,7 @@ private fun TourPage(model: AppModel, page: Int) {
                 Badge(Icons.Filled.EmojiEvents, CoverColor.PLUM)
             }
         }
-        5 -> Layout("Read together", "With your partner or friends, on Android or iPhone.", listOf("Private code", "Buddy reads", "New animals")) {
+        5 -> Layout("Read together", "With your partner or friends, on Android or iPhone.", listOf("Private code", "Feed and reactions", "Covers", "Audiobook symbols", "Animated cheers and nudges", "Weekly goal", "Reading room", "Buddy reads", "Recommendations", "New animals")) {
             Row(horizontalArrangement = Arrangement.spacedBy(30.dp)) {
                 TourReader("You", "32", picture, CoverColor.TOMATO)
                 TourReader("Friend", "41", Picture.BEAR, CoverColor.TEAL)
@@ -224,6 +224,7 @@ private fun SetUp(model: AppModel) {
             if (settings.unit == GoalUnit.PAGES) StepperRow("${settings.pagesGoal} pages", settings.pagesGoal, 5..500, 5, ::setGoal)
             else StepperRow("${settings.minutesGoal} minutes", settings.minutesGoal, 5..600, 5, ::setGoal)
         }
+        Panel { ReminderSwitch(model) }
     }
 }
 

@@ -1,6 +1,8 @@
 package com.rainmaker07.readinglog.ui
 
 import android.text.format.DateFormat
+import com.rainmaker07.readinglog.model.finishedBetween
+import androidx.compose.material3.Button
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +105,12 @@ fun JourneyScreen(model: AppModel) {
             }
             if (span == Span.YEAR) YearBars(model, start.year) else DayGrid(model, start, end)
             Totals(model, start, end)
+        }
+        if (span != Span.WEEK) {
+            val hasSomething = model.stats.readDays.any { it >= start && it < end } || model.log.books.finishedBetween(start, end, model.zone).isNotEmpty()
+            if (hasSomething) Button({ model.open(Screen.Wrapped(start, end, title)) }, Modifier.fillMaxWidth().height(52.dp)) {
+                Text("$title, wrapped", fontWeight = FontWeight.Bold)
+            }
         }
         StackCard(model)
     }

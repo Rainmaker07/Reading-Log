@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rainmaker07.readinglog.data.Reminders
 import com.rainmaker07.readinglog.data.Audible
 import com.rainmaker07.readinglog.data.BookSearch
 import com.rainmaker07.readinglog.data.CoverSearch
@@ -66,6 +67,8 @@ sealed interface Screen {
     data object NewBuddy : Screen
     data class PickCover(val title: String, val author: String, val onPick: (ByteArray) -> Unit) : Screen
     data class DayDetail(val day: LocalDate) : Screen
+    /** From `from` up to, but not including, `until`. */
+    data class Wrapped(val from: LocalDate, val until: LocalDate, val title: String) : Screen
 }
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -88,8 +91,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val seen = app.getSharedPreferences("app", Context.MODE_PRIVATE)
     var seenNews by mutableStateOf(seen.getInt("seenNews", 0))
         private set
-    var showTour by mutableStateOf(!seen.getBoolean("tourSeen", false))
-    var showNews by mutableStateOf(seen.getBoolean("tourSeen", false) && seenNews < WhatsNew.latest)
+    var showTour by mutableStateOf(!seen.getBoolean("fullTourSeen", false))
+    var showNews by mutableStateOf(seen.getBoolean("fullTourSeen", false) && seenNews < WhatsNew.latest)
     val screens = mutableStateListOf<Screen>()
     /** Title of the book that was just finished. */
     var finished by mutableStateOf<String?>(null)
@@ -104,6 +107,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             log = savedLog
             session = savedSession
         }
+        Reminders.schedule(app, log.settings.reminder)
         fillDetails()
     }
 
@@ -214,7 +218,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         showNews = false
         if (database == null) return
         seenNews = WhatsNew.latest
-        seen.edit().putBoolean("tourSeen", true).putInt("seenNews", WhatsNew.latest).apply()
+        seen.edit().putBoolean("fullTourSeen", true).putInt("seenNews", WhatsNew.latest).apply()
     }
 
     /** Called when the app opens and at midnight. */
@@ -238,6 +242,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         } catch (e: SQLException) {
             problem = "That couldn't be saved. Check that your phone has free space, then try again."
             return false
+        }
+        if (database != null && next.settings.reminder != log.settings.reminder) {
+            Reminders.schedule(getApplication(), next.settings.reminder)
         }
         log = next
         session = nextSession

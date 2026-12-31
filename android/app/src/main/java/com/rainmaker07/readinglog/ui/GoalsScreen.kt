@@ -211,6 +211,8 @@ fun GoalEditor(model: AppModel) {
                     }
                 }
             }
+            Card { Column { ReminderSwitch(model) } }
+            Small("Only on days you haven't read yet, and never on a rest day.", quiet)
             SectionTitle("This year")
             Card {
                 StepperRow(settings.yearGoal.of("book"), settings.yearGoal, 1..200, 1) { goal -> model.updateSettings { it.copy(yearGoal = goal) } }

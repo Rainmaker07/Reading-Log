@@ -31,6 +31,8 @@ data class ReadingSettings(
     val logByPercent: Boolean = false,
     /** A two-letter code, or empty for any language. */
     val searchLanguage: String = "en",
+    /** Minutes after midnight, or null for no reminder. */
+    val reminder: Int? = null,
 ) {
     val dailyGoal: Int get() = if (unit == GoalUnit.PAGES) pagesGoal else minutesGoal
 
@@ -54,6 +56,7 @@ data class ReadingSettings(
         .put("challenges", JSONArray(challenges.map { it.toJson() }))
         .put("logByPercent", logByPercent)
         .put("searchLanguage", searchLanguage)
+        .put("reminder", reminder)
         .toString()
 
     companion object {
@@ -83,6 +86,7 @@ data class ReadingSettings(
                 countListening = json.optBoolean("countListening", usual.countListening),
                 logByPercent = json.optBoolean("logByPercent", usual.logByPercent),
                 searchLanguage = json.optString("searchLanguage", usual.searchLanguage),
+                reminder = if (json.isNull("reminder")) null else json.optInt("reminder"),
                 challenges = json.optJSONArray("challenges")?.let { all -> List(all.length()) { challenge(all.optJSONObject(it)) }.filterNotNull() }.orEmpty(),
             )
         }
