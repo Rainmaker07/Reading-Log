@@ -147,7 +147,7 @@ private fun TourPage(model: AppModel, page: Int) {
         2 -> Layout("Build your library", "Search, import your history or add by hand.", listOf("Search by title or ISBN", "Your language", "Goodreads", "StoryGraph", "Audiobooks", "Pick a cover", "Target date")) {
             Panel { Small("Title, author or ISBN", rgb(0x5F5F66)) }
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.rotate(-7f)) { CoverView("Middlemarch", "George Eliot", CoverColor.TOMATO, null, 92.dp) }
+                Box(Modifier.rotate(-7f)) { CoverView("Emma", "Jane Austen", CoverColor.TOMATO, null, 92.dp) }
                 CoverView("The Moonstone", "Wilkie Collins", CoverColor.TEAL, null, 104.dp)
                 Box(Modifier.rotate(7f)) { CoverView("North and South", "Elizabeth Gaskell", CoverColor.PLUM, null, 92.dp) }
             }
