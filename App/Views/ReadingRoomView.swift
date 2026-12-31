@@ -29,7 +29,7 @@ struct ReadingRoomView: View {
                 ShelfView(colors: colors, goal: max(12, shelf.count))
                     .padding(.horizontal, -16)
                 Button(session.state == nil ? "Read along" : "Back to your timer", systemImage: "timer") { read() }
-                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .inkButton().controlSize(.large)
                     .disabled(session.state == nil && current == nil)
             }
             .padding(16)

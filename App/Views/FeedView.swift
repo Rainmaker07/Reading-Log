@@ -124,7 +124,7 @@ struct FeedView: View {
                     Text(words(post)).font(.subheadline.bold())
                     if let rating = post.event.rating { Text(stars(rating)).foregroundStyle(CoverColor.amber.color) }
                     if post.event.kind == .recommends, !isMine {
-                        Button("Add to Up next") { add(post.event) }.buttonStyle(.glassProminent).controlSize(.small)
+                        Button("Add to Up next") { add(post.event) }.inkButton().controlSize(.small)
                     }
                 }
             }

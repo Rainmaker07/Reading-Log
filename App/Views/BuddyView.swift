@@ -89,9 +89,9 @@ struct BuddyView: View {
                 if session.state == nil { session.start(book) }
                 if let url = URL(string: "readinglog://reading") { openURL(url) }
             }
-            .buttonStyle(.glassProminent).controlSize(.large)
+            .inkButton().controlSize(.large)
         } else {
-            Button("Add it to my library") { together.join(buddy) }.buttonStyle(.glassProminent)
+            Button("Add it to my library") { together.join(buddy) }.inkButton()
         }
     }
 
@@ -163,7 +163,7 @@ struct BuddyView: View {
                 note = ""
                 quote = ""
             }
-            .buttonStyle(.glassProminent).disabled(note.trimmingCharacters(in: .whitespaces).isEmpty)
+            .inkButton().disabled(note.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .panel()
     }
@@ -177,7 +177,7 @@ struct BuddyView: View {
                 Text("Your guess is sealed until you each reach the last page.").font(.footnote)
                 TextField("I think…", text: $guess, axis: .vertical).textFieldStyle(.roundedBorder)
                 Button("Seal my guess") { together.change { $0.reads[buddy.id]?.guess = String(guess.prefix(300)) } }
-                    .buttonStyle(.glassProminent).disabled(guess.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .inkButton().disabled(guess.trimmingCharacters(in: .whitespaces).isEmpty)
             } else {
                 Text("You: \(mine.guess)")
                 ForEach(readers.filter { !$0.read.guess.isEmpty }, id: \.person.member) { reader in

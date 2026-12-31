@@ -30,6 +30,19 @@ extension View {
     }
 }
 
+/// The dark button of these screens. Their text is dark too, so the button's own has to be set.
+private struct InkButton: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.buttonStyle(.glassProminent).foregroundStyle(isEnabled ? Color.white : Color.ink.opacity(0.5))
+    }
+}
+
+extension View {
+    func inkButton() -> some View { modifier(InkButton()) }
+}
+
 /// A round letter in someone's colour.
 struct Avatar: View {
     var profile: Profile
@@ -158,10 +171,10 @@ struct TogetherView: View {
                 .textFieldStyle(.roundedBorder).textContentType(.givenName)
             if let code = together.pendingCode {
                 Button("Join the group you were invited to") { isBadCode = !together.join(code, name: cleanName) }
-                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .inkButton().controlSize(.large)
             } else {
                 Button("Start a group") { together.startGroup(name: cleanName); showInvite = true }
-                    .buttonStyle(.glassProminent).controlSize(.large)
+                    .inkButton().controlSize(.large)
             }
             Button("Join with a code") { isJoining = true }.buttonStyle(.glass)
         }
@@ -195,7 +208,7 @@ struct TogetherView: View {
             VStack(spacing: 8) {
                 Text("Nobody else is here yet").font(.headline)
                 Text("Send your invite code, then pull down to look again.").font(.subheadline)
-                Button("Invite someone") { showInvite = true }.buttonStyle(.glassProminent)
+                Button("Invite someone") { showInvite = true }.inkButton()
             }
             .frame(maxWidth: .infinity).panel()
         }
@@ -304,7 +317,7 @@ struct TogetherView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Buddy read invitation").font(.footnote.bold()).foregroundStyle(CoverColor.plum.color)
                 Text("\(invite.title) by \(invite.author)").font(.headline)
-                Button("Read it too") { together.join(invite) }.buttonStyle(.glassProminent)
+                Button("Read it too") { together.join(invite) }.inkButton()
             }
             .panel()
         }
