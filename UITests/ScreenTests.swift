@@ -86,6 +86,16 @@ final class ScreenTests: XCTestCase {
         snap("05-library-pictures")
     }
 
+    func testSwitchingBooks() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Switch book"].waitForExistence(timeout: 20))
+        app.buttons["Switch book"].tap()
+        XCTAssertTrue(app.navigationBars["Reading now"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Add a book"].exists)
+        sleep(1)
+        snap("42-switch-book")
+    }
+
     func testSessionToLog() {
         let app = launch()
         XCTAssertTrue(app.buttons["timer"].waitForExistence(timeout: 20))
