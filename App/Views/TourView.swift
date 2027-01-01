@@ -367,6 +367,12 @@ struct NewsView: View {
     let done: () -> Void
     @EnvironmentObject private var settings: SettingsStore
 
+    /// Everything, if there is nothing newer than what was seen.
+    private var items: [News] {
+        let new = News.all.filter { $0.version > since }
+        return new.isEmpty ? News.all : new
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             ScrollView {
@@ -375,7 +381,7 @@ struct NewsView: View {
                     CompanionView(companion: settings.value.companion, layers: [FillLayer(id: "a", color: .teal, top: 1)],
                                   detail: .full, base: Color(hex: 0xFFF6DD))
                         .frame(width: 110, height: 120).frame(maxWidth: .infinity)
-                    ForEach(News.all.filter { $0.version > since }, id: \.title) { item in
+                    ForEach(items, id: \.title) { item in
                         HStack(spacing: 14) {
                             Image(systemName: item.symbol).foregroundStyle(.white)
                                 .frame(width: 44, height: 44).background(item.color.color, in: .circle)
