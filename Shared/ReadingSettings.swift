@@ -31,6 +31,10 @@ struct ReadingSettings: Codable, Equatable {
     /// Which picture each past day was filled with.
     var dayCompanions: [String: String] = [:]
     var unlocked: Set<String> = []
+    /// When the challenges that start from nothing began counting.
+    var featsSince: Date?
+    /// Books that have been given up on, by when.
+    var stoppedBooks: [String: Date] = [:]
     var currentBookID: UUID?
     /// Whether listening fills a page goal.
     var countListening = true
@@ -83,6 +87,8 @@ struct ReadingSettings: Codable, Equatable {
         companion = value(.companion, .cat)
         dayCompanions = value(.dayCompanions, [:])
         unlocked = value(.unlocked, [])
+        featsSince = (try? c.decodeIfPresent(Date.self, forKey: .featsSince)) ?? nil
+        stoppedBooks = value(.stoppedBooks, [:])
         countListening = value(.countListening, true)
         currentBookID = (try? c.decodeIfPresent(UUID.self, forKey: .currentBookID)) ?? nil
         goalHistory = value(.goalHistory, [])

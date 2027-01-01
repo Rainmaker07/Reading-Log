@@ -100,6 +100,7 @@ struct RootView: View {
 
     /// Demo runs stay on the app itself, unless a test asks for one of these.
     private func welcome() {
+        ReadingActions.noteForFeats(Store.container.mainContext)
         let asked = ProcessInfo.processInfo.arguments
         if Demo.isOn {
             showTour = asked.contains("-tour")

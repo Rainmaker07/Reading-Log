@@ -7,13 +7,15 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
     case raccoon, sloth, pig, sheep, duck, axolotl, dragon
     /// Earned only by reading with someone.
     case meerkat, redPanda, lemur, toucan, chameleon, okapi, quokka, fennec, pangolin, narwhal
+    /// Earned by how you read. See Feats.
+    case bat, rooster, whale, tortoise, kangaroo, raven, unicorn, octopus, squirrel, polarBear
     case stack
     case openBook, bookshelf, inkwell, typewriter, tea
     case hills, sea, city
     case desert, reef, winter, space, balloons
 
     enum Kind { case creature, stack, object, scene }
-    enum Unlock: Equatable { case free, fullDays(Int), streak(Int), books(Int), together(String) }
+    enum Unlock: Equatable { case free, fullDays(Int), streak(Int), books(Int), together(String), feat(String, goal: Int, noun: String) }
 
     struct Theme {
         var ground: Color
@@ -42,6 +44,7 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .redPanda: "Red panda"
         case .lemur: "Ring-tailed lemur"
         case .fennec: "Fennec fox"
+        case .polarBear: "Polar bear"
         case .sea: "Seaside"
         case .reef: "Coral reef"
         case .openBook: "Open book"
@@ -100,11 +103,25 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fennec: .together("Both read 7 days in a row")
         case .pangolin: .together("Hit the group goal once")
         case .narwhal: .together("Finish 3 buddy reads")
+        case .bat: .feat("Read after 10 pm on 5 nights", goal: 5, noun: "night")
+        case .rooster: .feat("Read before 8 am on 5 mornings", goal: 5, noun: "morning")
+        case .whale: .feat("Listen to audiobooks for 25 hours", goal: 25, noun: "hour")
+        case .tortoise: .feat("Finish a book 2 months after starting it", goal: 1, noun: "book")
+        case .kangaroo: .feat("Finish a book you'd given up on", goal: 1, noun: "book")
+        case .raven: .feat("Finish 3 mysteries", goal: 3, noun: "book")
+        case .unicorn: .feat("Finish 3 fantasy books", goal: 3, noun: "book")
+        case .octopus: .feat("Finish 3 sci-fi books", goal: 3, noun: "book")
+        case .squirrel: .feat("Save 20 quotes", goal: 20, noun: "quote")
+        case .polarBear: .feat("Read 10 days in one December", goal: 10, noun: "day")
         }
     }
 
     var isForTogether: Bool {
         if case .together = unlock { true } else { false }
+    }
+
+    var isFeat: Bool {
+        if case .feat = unlock { true } else { false }
     }
 
     /// The animal's own colour, to show it off in the gallery.
@@ -120,6 +137,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fennec: 0xE0B25E
         case .pangolin: 0xB0703A
         case .narwhal: 0x4A90B8
+        case .bat: 0x6A4F8F
+        case .rooster: 0xD9812F
+        case .whale: 0x2F63A8
+        case .tortoise: 0x8CB04C
+        case .kangaroo: 0xC58A52
+        case .raven: 0x2B2F45
+        case .unicorn: 0xB99BE6
+        case .octopus: 0xD4569B
+        case .squirrel: 0xBD622C
+        case .polarBear: 0xCFE0F0
         default: nil
         }
     }
@@ -131,14 +158,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .streak(let n): "Read \(n) days in a row"
         case .books(let n): "Finish " + n.of("book")
         case .together(let hint): hint
+        case .feat(let hint, _, _): hint
         }
     }
 
     /// How far along a locked picture is, such as 4 of 7 days.
-    func progress(fullDays: Int, longestStreak: Int, books: Int) -> (done: Int, goal: Int, text: String)? {
+    func progress(fullDays: Int, longestStreak: Int, books: Int, feats: [Companion: Int] = [:]) -> (done: Int, goal: Int, text: String)? {
         let (done, goal, noun): (Int, Int, String)
         switch unlock {
         case .free, .together: return nil
+        case .feat(_, let n, let what): (done, goal, noun) = (feats[self] ?? 0, n, what)
         case .fullDays(let n): (done, goal, noun) = (fullDays, n, "day")
         case .streak(let n): (done, goal, noun) = (longestStreak, n, "day")
         case .books(let n): (done, goal, noun) = (books, n, "book")
@@ -154,6 +183,8 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .books(let n): books >= n
         // Given out by Together, then kept in the settings.
         case .together: false
+        // Counted from the log by Feats.
+        case .feat: false
         }
     }
 
@@ -177,6 +208,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fennec: Theme(ground: Color(hex: 0xF6D3B0), lower: Color(hex: 0xEDBB8B))
         case .pangolin: Theme(ground: Color(hex: 0xBDE7D8), lower: Color(hex: 0x9DD6C2))
         case .narwhal: Theme(ground: Color(hex: 0xCFC3F0), lower: Color(hex: 0xB7A7E6))
+        case .bat: Theme(ground: Color(hex: 0xC9B8F0), lower: Color(hex: 0xB5A0E6))
+        case .rooster: Theme(ground: Color(hex: 0xFFE08A), lower: Color(hex: 0xF9CE5E))
+        case .whale: Theme(ground: Color(hex: 0xBDE7EE), lower: Color(hex: 0x9BD6E0))
+        case .tortoise: Theme(ground: Color(hex: 0xF6D3B0), lower: Color(hex: 0xEDBB8B))
+        case .kangaroo: Theme(ground: Color(hex: 0xFFD9A0), lower: Color(hex: 0xFBC578))
+        case .raven: Theme(ground: Color(hex: 0xD8C8F2), lower: Color(hex: 0xC3AFE8))
+        case .unicorn: Theme(ground: Color(hex: 0xB8DDF5), lower: Color(hex: 0x93CBEF))
+        case .octopus: Theme(ground: Color(hex: 0xBDE7D8), lower: Color(hex: 0x9DD6C2))
+        case .squirrel: Theme(ground: Color(hex: 0xBFE3A0), lower: Color(hex: 0xA3D27F))
+        case .polarBear: Theme(ground: Color(hex: 0x8FCBF5), lower: Color(hex: 0x6DB6EA))
         case .stack: Theme(ground: Color(hex: 0xFF7A5F), lower: Color(hex: 0x8F2413), lowerText: .white)
         case .hills: Theme(ground: .white, lower: Color(hex: 0x0B4B4A), lowerText: .white)
         case .sea: Theme(ground: .white, lower: Color(hex: 0x7A5A2B), lowerText: .white)
@@ -232,6 +273,16 @@ enum Companion: String, CaseIterable, Codable, Identifiable {
         case .fennec: CGRect(x: 0, y: -28, width: 315, height: 368)
         case .pangolin: CGRect(x: 0, y: 0, width: 323, height: 340)
         case .narwhal: CGRect(x: 0, y: -42, width: 323, height: 382)
+        case .bat: CGRect(x: -10, y: 0, width: 320, height: 340)
+        case .rooster: CGRect(x: 0, y: -12, width: 334, height: 370)
+        case .whale: CGRect(x: 0, y: -30, width: 340, height: 372)
+        case .tortoise: CGRect(x: 0, y: 0, width: 300, height: 346)
+        case .kangaroo: CGRect(x: 0, y: -20, width: 348, height: 374)
+        case .raven: CGRect(x: 0, y: 0, width: 300, height: 366)
+        case .unicorn: CGRect(x: 0, y: -42, width: 342, height: 382)
+        case .octopus: CGRect(x: 0, y: 0, width: 300, height: 376)
+        case .squirrel: CGRect(x: 0, y: -12, width: 354, height: 352)
+        case .polarBear: CGRect(x: 0, y: 0, width: 300, height: 340)
         case .stack: CGRect(x: 0, y: 0, width: 300, height: 330)
         case .hills, .sea, .city, .desert, .reef, .winter, .space, .balloons: CGRect(x: 0, y: 0, width: 390, height: 500)
         case .dog, .bookshelf, .typewriter, .tea: CGRect(x: 0, y: 0, width: 320, height: 340)

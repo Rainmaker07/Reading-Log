@@ -205,12 +205,18 @@ enum ReadingActions {
     }
 
     @discardableResult
+    static func noteForFeats(_ context: ModelContext) {
+        let books = (try? context.fetch(FetchDescriptor<Book>())) ?? []
+        SettingsStore.shared.value.noteForFeats(stopped: books.filter { $0.status == .stopped }.map(\.id))
+    }
+
     static func save(_ context: ModelContext) -> Bool {
         do { try context.save() } catch {
             context.rollback()
             didFail()
             return false
         }
+        noteForFeats(context)
         WidgetRefresh.request()
         didSave()
         return true

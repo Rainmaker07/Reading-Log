@@ -11,6 +11,7 @@ struct News {
     let text: String
 
     static let all: [News] = [
+        News(version: 4, symbol: "pawprint.fill", color: .teal, title: "Ten new animals", text: "Earned by how you read. See Pictures"),
         News(version: 3, symbol: "bookmark.slash.fill", color: .plum, title: "Didn't finish", text: "A shelf for books you gave up on"),
         News(version: 3, symbol: "star.leadinghalf.filled", color: .amber, title: "Half stars", text: "Tap a star twice for a half"),
         News(version: 2, symbol: "books.vertical.fill", color: .plum, title: "Switch books by cover", text: "The arrows beside your book on Today"),

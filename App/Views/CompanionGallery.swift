@@ -25,29 +25,39 @@ struct CompanionGrid: View {
     @Environment(\.stats) private var stats
     @Environment(\.today) private var today
     @Query private var books: [Book]
+    @Query private var entries: [ReadingEntry]
+    @State private var feats: [Companion: Int] = [:]
 
     /// Worked out once, not again for every picture.
     @State private var earnedSoFar = (fullDays: 0, streak: 0, books: 0)
 
-    private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>, together: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private enum Earning { case usual, together, feats }
+
+    private func section(_ title: String, _ kinds: [Companion.Kind], _ open: Set<Companion>, _ earning: Earning = .usual) -> some View {
+        let pictures = Companion.allCases.filter { picture in
+            let how: Earning = picture.isFeat ? .feats : picture.isForTogether ? .together : .usual
+            return kinds.contains(picture.kind) && how == earning
+        }
+        return VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title3.bold())
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                ForEach(Companion.allCases.filter { kinds.contains($0.kind) && $0.isForTogether == together }) { tile($0, unlocked: open.contains($0)) }
+                ForEach(pictures) { tile($0, unlocked: open.contains($0)) }
             }
         }
     }
 
     var body: some View {
-        let open = settings.value.earned(stats, books: books)
+        let open = settings.value.earned(stats, books: books, feats: feats)
         VStack(alignment: .leading, spacing: 28) {
             section("Creatures", [.creature], open)
-            section("From reading together", [.creature], open, together: true)
+            section("From challenges", [.creature], open, .feats)
+            section("From reading together", [.creature], open, .together)
             section("Books", [.stack, .object], open)
             section("Scenes", [.scene], open)
         }
         .onAppear {
-            settings.value.keepEarned(stats, books: books)
+            feats = settings.value.featProgress(entries, books)
+            settings.value.keepEarned(stats, books: books, feats: feats)
             earnedSoFar = (stats.fullDays(), stats.longestStreak(today: today), books.finishedHere())
         }
     }
@@ -61,7 +71,7 @@ struct CompanionGrid: View {
 
     private func tile(_ c: Companion, unlocked: Bool) -> some View {
         let selected = settings.value.companion == c
-        let progress = unlocked ? nil : c.progress(fullDays: earnedSoFar.fullDays, longestStreak: earnedSoFar.streak, books: earnedSoFar.books)
+        let progress = unlocked ? nil : c.progress(fullDays: earnedSoFar.fullDays, longestStreak: earnedSoFar.streak, books: earnedSoFar.books, feats: feats)
         return Button {
             settings.value.companion = c
             settings.value.dayCompanions[Stats.dayKey(today, .current)] = c.rawValue
@@ -103,16 +113,24 @@ struct CompanionGrid: View {
 }
 
 extension ReadingSettings {
-    func earned(_ stats: Stats, books: [Book]) -> Set<Companion> {
+    func featProgress(_ entries: [ReadingEntry], _ books: [Book]) -> [Companion: Int] {
+        Feats.done(
+            entries.map { Feats.Reading(date: $0.date, addedAt: $0.addedAt, seconds: $0.seconds, isAudio: $0.isAudio,
+                                        isQuote: $0.isQuote, isReading: $0.isReading, bookID: $0.book?.id) },
+            books.map { Feats.Title(id: $0.id, genre: $0.genre, finishes: $0.finishes) },
+            since: featsSince ?? Date(), stopped: stoppedBooks)
+    }
+
+    func earned(_ stats: Stats, books: [Book], feats: [Companion: Int] = [:]) -> Set<Companion> {
         let full = stats.fullDays(), streak = stats.longestStreak(today: Date())
         let done = books.finishedHere()
         return Set(Companion.allCases.filter {
             unlocked.contains($0.rawValue) || $0.isUnlocked(fullDays: full, longestStreak: streak, books: done)
-        })
+        }).union(Feats.earned(feats))
     }
 
     /// Once earned, a picture stays earned even if goals change later.
-    mutating func keepEarned(_ stats: Stats, books: [Book]) {
-        unlocked.formUnion(earned(stats, books: books).map(\.rawValue))
+    mutating func keepEarned(_ stats: Stats, books: [Book], feats: [Companion: Int] = [:]) {
+        unlocked.formUnion(earned(stats, books: books, feats: feats).map(\.rawValue))
     }
 }
