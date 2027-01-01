@@ -81,7 +81,9 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
     var totalPages by remember { mutableIntStateOf(book.totalPages) }
     // A book without a page count or length can still be moved along.
     val lastPage = if (totalPages > 0) max(book.currentPage, totalPages) else book.currentPage + 2000
-    val byPercent = model.log.settings.logByPercent && !book.isAudio
+    // Remembered for each book. Books without a choice follow the one made before it was kept per book.
+    val byPercent = (model.log.settings.percentBooks[book.id] ?: model.log.settings.logByPercent) && !book.isAudio
+    val question = if (book.isAudio) "Where are you up to?" else if (byPercent) "How far are you?" else "What page are you on?"
     var isAskingPages by remember { mutableStateOf(false) }
     val lastPosition = if (book.audioLength > 0) max(book.audioPosition, book.audioLength) else book.audioPosition + 36_000
     val timed = ((seconds ?: 0) / 60.0).roundToInt()
@@ -117,7 +119,7 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
     }
 
     Sheet(
-        if (book.isAudio) "Where are you up to?" else "What page are you on?", model::back,
+        question, model::back,
         actionIcon = Icons.Filled.Check, actionLabel = "Save", onAction = ::save,
         isActionEnabled = added > 0 || advance > 0 || minutes > 0 || (seconds ?: 0) > 0 || note.isNotBlank(),
     ) {
@@ -126,7 +128,7 @@ fun LogScreen(model: AppModel, screen: Screen.LogPlace) {
             verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (!book.isAudio) Choice(listOf(false, true), byPercent, { if (it) "Percent" else "Page" }) { chosen ->
-                model.updateSettings { it.copy(logByPercent = chosen) }
+                model.updateSettings { it.copy(percentBooks = it.percentBooks + (book.id to chosen)) }
             }
             val percent = Percent.of(page, totalPages)
             fun move(to: Int) {

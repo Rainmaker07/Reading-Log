@@ -29,6 +29,8 @@ data class ReadingSettings(
     val challenges: List<Challenge> = emptyList(),
     /** Print books can be logged as a percentage, as e-readers show it. */
     val logByPercent: Boolean = false,
+    /** Which books are logged by percentage, once chosen on the logging screen. */
+    val percentBooks: Map<String, Boolean> = emptyMap(),
     /** A two-letter code, or empty for any language. */
     val searchLanguage: String = "en",
     /** Minutes after midnight, or null for no reminder. */
@@ -61,6 +63,7 @@ data class ReadingSettings(
         .put("countListening", countListening)
         .put("challenges", JSONArray(challenges.map { it.toJson() }))
         .put("logByPercent", logByPercent)
+        .put("percentBooks", JSONObject(percentBooks))
         .put("searchLanguage", searchLanguage)
         .put("reminder", reminder)
         .toString()
@@ -93,6 +96,7 @@ data class ReadingSettings(
                 currentBookId = if (json.isNull("currentBookId")) null else json.optString("currentBookId"),
                 countListening = json.optBoolean("countListening", usual.countListening),
                 logByPercent = json.optBoolean("logByPercent", usual.logByPercent),
+                percentBooks = json.optJSONObject("percentBooks")?.let { all -> all.keys().asSequence().associateWith { all.optBoolean(it) } }.orEmpty(),
                 searchLanguage = json.optString("searchLanguage", usual.searchLanguage),
                 reminder = if (json.isNull("reminder")) null else json.optInt("reminder"),
                 challenges = json.optJSONArray("challenges")?.let { all -> List(all.length()) { challenge(all.optJSONObject(it)) }.filterNotNull() }.orEmpty(),
