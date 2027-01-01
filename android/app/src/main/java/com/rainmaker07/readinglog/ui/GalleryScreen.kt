@@ -101,7 +101,7 @@ private fun Tile(picture: Picture, isOpen: Boolean, isChosen: Boolean, modifier:
                 detail = if (isOpen) Detail.FULL else Detail.NONE,
                 base = if (isOpen) picture.coat?.let(::rgb) else MaterialTheme.colorScheme.outlineVariant,
             )
-            Text(picture.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(picture.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Room for the longest hint in every tile, so that all are the same size.
             Text(state, style = MaterialTheme.typography.bodySmall, color = quiet, textAlign = TextAlign.Center, minLines = 3)
         }
