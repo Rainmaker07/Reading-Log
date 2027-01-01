@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import com.rainmaker07.readinglog.art.Detail
 import com.rainmaker07.readinglog.art.Kind
 import com.rainmaker07.readinglog.art.Picture
+import com.rainmaker07.readinglog.art.Unlock
 import com.rainmaker07.readinglog.art.PictureView
 import com.rainmaker07.readinglog.art.rgb
 import com.rainmaker07.readinglog.model.CoverColor
 import com.rainmaker07.readinglog.model.FillLayer
 import com.rainmaker07.readinglog.model.earned
+import com.rainmaker07.readinglog.model.featProgress
+import com.rainmaker07.readinglog.model.of
 
 @Composable
 fun GalleryScreen(model: AppModel) = Sheet("Pictures", model::back) {
@@ -50,10 +53,12 @@ fun GalleryScreen(model: AppModel) = Sheet("Pictures", model::back) {
 
 /** Every picture in rows of three, for use inside a list. */
 fun LazyListScope.gallery(model: AppModel, onPick: () -> Unit) {
-    val open = model.log.earned(model.stats, model.today)
+    val feats = model.log.featProgress(model.zone)
+    val open = model.log.earned(model.stats, model.today, feats)
     val creatures = Picture.entries.filter { it.kind == Kind.CREATURE }
     val sections = listOf(
-        "Creatures" to creatures.filter { !it.isForTogether },
+        "Creatures" to creatures.filter { !it.isForTogether && !it.isFeat },
+        "From challenges" to creatures.filter { it.isFeat },
         "From reading together" to creatures.filter { it.isForTogether },
         "Books" to Picture.entries.filter { it.kind == Kind.STACK || it.kind == Kind.OBJECT },
         "Scenes" to Picture.entries.filter { it.kind == Kind.SCENE },
@@ -63,7 +68,8 @@ fun LazyListScope.gallery(model: AppModel, onPick: () -> Unit) {
         for (row in pictures.chunked(3)) item(row.first().key) {
             Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
                 for (picture in row) {
-                    Tile(picture, picture in open, picture == model.log.settings.picture, Modifier.weight(1f).fillMaxHeight()) {
+                    val soFar = (picture.unlock as? Unlock.Feat)?.let { "${minOf(feats[picture] ?: 0, it.goal)} of ${it.goal.of(it.noun)}" }
+                    Tile(picture, picture in open, picture == model.log.settings.picture, soFar, Modifier.weight(1f).fillMaxHeight()) {
                         model.updateSettings { it.copy(picture = picture, dayPictures = it.dayPictures + (model.today to picture)) }
                         onPick()
                     }
@@ -83,7 +89,7 @@ private fun sample(picture: Picture): List<FillLayer> {
 }
 
 @Composable
-private fun Tile(picture: Picture, isOpen: Boolean, isChosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(picture: Picture, isOpen: Boolean, isChosen: Boolean, soFar: String?, modifier: Modifier, onClick: () -> Unit) {
     val state = if (!isOpen) picture.unlockHint else if (isChosen) "Chosen" else "Ready"
     Surface(
         onClick, modifier.testTag("picture-${picture.key}").semantics { selected = isChosen }, isOpen, RoundedCornerShape(22.dp),
@@ -104,6 +110,7 @@ private fun Tile(picture: Picture, isOpen: Boolean, isChosen: Boolean, modifier:
             Text(picture.title, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // Room for the longest hint in every tile, so that all are the same size.
             Text(state, style = MaterialTheme.typography.bodySmall, color = quiet, textAlign = TextAlign.Center, minLines = 3)
+            if (!isOpen && soFar != null) Text(soFar, style = MaterialTheme.typography.labelSmall, color = quiet)
         }
     }
 }

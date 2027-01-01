@@ -37,6 +37,7 @@ import com.rainmaker07.readinglog.model.importing
 import com.rainmaker07.readinglog.model.keepEarned
 import com.rainmaker07.readinglog.model.logging
 import com.rainmaker07.readinglog.model.noting
+import com.rainmaker07.readinglog.model.notingFeats
 import com.rainmaker07.readinglog.model.quickAdding
 import com.rainmaker07.readinglog.model.saving
 import com.rainmaker07.readinglog.model.undoingLast
@@ -116,6 +117,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             log = savedLog
             session = savedSession
         }
+        // Marks when the challenges began, the first time.
+        change()
         Reminders.schedule(app, log.settings.reminder)
         fillDetails()
     }
@@ -289,7 +292,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves first, so the screen never shows something that was not kept. */
-    private fun change(next: Log = log, nextSession: Session? = session): Boolean {
+    private fun change(new: Log = log, nextSession: Session? = session): Boolean {
+        val next = new.notingFeats()
         try {
             database?.save(log, next, nextSession)
         } catch (e: SQLException) {

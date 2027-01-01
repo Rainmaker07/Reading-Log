@@ -569,7 +569,7 @@ fun InviteScreen(model: AppModel) = Bright {
                 Small("Your picture")
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
                     Pill("Same as Today", saved.picture.isEmpty()) { together.change { it.copy(picture = "") } }
-                    for (picture in Picture.entries.filter { it.kind == Kind.CREATURE && (!it.isForTogether || it in model.log.settings.unlocked) }) {
+                    for (picture in Picture.entries.filter { it.kind == Kind.CREATURE && (it.coat == null || it in model.log.settings.unlocked) }) {
                         Pill(picture.title, saved.picture == picture.key) { together.change { it.copy(picture = picture.key) } }
                     }
                 }

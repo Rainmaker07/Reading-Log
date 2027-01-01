@@ -2,6 +2,7 @@ package com.rainmaker07.readinglog.model
 
 import com.rainmaker07.readinglog.art.Picture
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 import kotlin.math.max
@@ -150,17 +151,17 @@ class Stats(entries: List<EntryInfo>, val settings: ReadingSettings) {
 private const val DAY = 86_400_000L
 
 /** Every picture that can be chosen. */
-fun Log.earned(stats: Stats, today: LocalDate): Set<Picture> {
+fun Log.earned(stats: Stats, today: LocalDate, feats: Map<Picture, Int> = emptyMap()): Set<Picture> {
     val full = stats.fullDays()
     val streak = stats.longestStreak(today)
     // Books finished before they were added belong on the shelf, but earn no pictures.
     val finished = books.count { book -> book.finishes.any { it >= book.addedAt - DAY } }
-    return Picture.entries.filter { it in settings.unlocked || it.isUnlocked(full, streak, finished) }.toSet()
+    return Picture.entries.filter { it in settings.unlocked || it.isUnlocked(full, streak, finished) }.toSet() + earnedFeats(feats)
 }
 
 /** Once earned, a picture stays earned even if goals change later. */
-fun Log.keepEarned(stats: Stats, today: LocalDate): Log =
-    copy(settings = settings.copy(unlocked = settings.unlocked + earned(stats, today)))
+fun Log.keepEarned(stats: Stats, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Log =
+    copy(settings = settings.copy(unlocked = settings.unlocked + earned(stats, today, featProgress(zone))))
 
 object StackMilestone {
     /** Rounded, everyday heights in centimetres. */

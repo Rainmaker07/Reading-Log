@@ -12,6 +12,8 @@ sealed interface Unlock {
     data class Books(val books: Int) : Unlock
     /** Given out by Together, then kept in the settings. */
     data class Together(val hint: String) : Unlock
+    /** Earned by how you read. See Feats. */
+    data class Feat(val hint: String, val goal: Int, val noun: String) : Unlock
 }
 
 /** The colours of the Today screen, as 0xRRGGBB. */
@@ -58,6 +60,16 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
     FENNEC("fennec", "Fennec fox", Kind.CREATURE, Unlock.Together("Both read 7 days in a row"), Theme(0xF6D3B0, 0xEDBB8B), Box(0, -28, 315, 368)),
     PANGOLIN("pangolin", "Pangolin", Kind.CREATURE, Unlock.Together("Hit the group goal once"), Theme(0xBDE7D8, 0x9DD6C2), Box(0, 0, 323, 340)),
     NARWHAL("narwhal", "Narwhal", Kind.CREATURE, Unlock.Together("Finish 3 buddy reads"), Theme(0xCFC3F0, 0xB7A7E6), Box(0, -42, 323, 382)),
+    BAT("bat", "Bat", Kind.CREATURE, Unlock.Feat("Read after 10 pm on 5 nights", 5, "night"), Theme(0xC9B8F0, 0xB5A0E6), Box(-10, 0, 320, 340)),
+    ROOSTER("rooster", "Rooster", Kind.CREATURE, Unlock.Feat("Read before 8 am on 5 mornings", 5, "morning"), Theme(0xFFE08A, 0xF9CE5E), Box(0, -12, 334, 370)),
+    WHALE("whale", "Whale", Kind.CREATURE, Unlock.Feat("Listen to audiobooks for 25 hours", 25, "hour"), Theme(0xBDE7EE, 0x9BD6E0), Box(0, -30, 340, 372)),
+    TORTOISE("tortoise", "Tortoise", Kind.CREATURE, Unlock.Feat("Finish a book 2 months after starting it", 1, "book"), Theme(0xF6D3B0, 0xEDBB8B), Box(0, 0, 300, 346)),
+    KANGAROO("kangaroo", "Kangaroo", Kind.CREATURE, Unlock.Feat("Finish a book you'd given up on", 1, "book"), Theme(0xFFD9A0, 0xFBC578), Box(0, -20, 348, 374)),
+    RAVEN("raven", "Raven", Kind.CREATURE, Unlock.Feat("Finish 3 mysteries", 3, "book"), Theme(0xD8C8F2, 0xC3AFE8), Box(0, 0, 300, 366)),
+    UNICORN("unicorn", "Unicorn", Kind.CREATURE, Unlock.Feat("Finish 3 fantasy books", 3, "book"), Theme(0xB8DDF5, 0x93CBEF), Box(0, -42, 342, 382)),
+    OCTOPUS("octopus", "Octopus", Kind.CREATURE, Unlock.Feat("Finish 3 sci-fi books", 3, "book"), Theme(0xBDE7D8, 0x9DD6C2), Box(0, 0, 300, 376)),
+    SQUIRREL("squirrel", "Squirrel", Kind.CREATURE, Unlock.Feat("Save 20 quotes", 20, "quote"), Theme(0xBFE3A0, 0xA3D27F), Box(0, -12, 354, 352)),
+    POLAR_BEAR("polarBear", "Polar bear", Kind.CREATURE, Unlock.Feat("Read 10 days in one December", 10, "day"), Theme(0x8FCBF5, 0x6DB6EA), Box(0, 0, 300, 340)),
     STACK("stack", "Paper stack", Kind.STACK, Unlock.Free, Theme(0xFF7A5F, 0x8F2413, isLowerDark = true), Box(0, 0, 300, 330)),
     OPEN_BOOK("openBook", "Open book", Kind.OBJECT, Unlock.Free, Theme(0xFFD98A, 0xF6C35C), Box(0, 34, 320, 310)),
     BOOKSHELF("bookshelf", "Bookshelf", Kind.OBJECT, Unlock.Books(6), Theme(0xF3DDC2, 0xE3C49E), Box(0, 0, 320, 340)),
@@ -77,6 +89,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
     val base: Int get() = if (this == CAT || this == MOUSE) 0xFFF1CC else 0xFFFFFF
 
     val isForTogether: Boolean get() = unlock is Unlock.Together
+    val isFeat: Boolean get() = unlock is Unlock.Feat
 
     /** The animal's own colour, to show it off in the gallery. */
     val coat: Int?
@@ -91,6 +104,16 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
             FENNEC -> 0xE0B25E
             PANGOLIN -> 0xB0703A
             NARWHAL -> 0x4A90B8
+            BAT -> 0x6A4F8F
+            ROOSTER -> 0xD9812F
+            WHALE -> 0x2F63A8
+            TORTOISE -> 0x8CB04C
+            KANGAROO -> 0xC58A52
+            RAVEN -> 0x2B2F45
+            UNICORN -> 0xB99BE6
+            OCTOPUS -> 0xD4569B
+            SQUIRREL -> 0xBD622C
+            POLAR_BEAR -> 0xCFE0F0
             else -> null
         }
 
@@ -108,6 +131,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
             is Unlock.Streak -> "Read ${unlock.days} days in a row"
             is Unlock.Books -> "Finish " + unlock.books.of("book")
             is Unlock.Together -> unlock.hint
+            is Unlock.Feat -> unlock.hint
         }
 
     fun isUnlocked(fullDays: Int, longestStreak: Int, books: Int): Boolean = when (unlock) {
@@ -116,6 +140,7 @@ enum class Picture(val key: String, val title: String, val kind: Kind, val unloc
         is Unlock.Streak -> longestStreak >= unlock.days
         is Unlock.Books -> books >= unlock.books
         is Unlock.Together -> false
+        is Unlock.Feat -> false
     }
 
     companion object {

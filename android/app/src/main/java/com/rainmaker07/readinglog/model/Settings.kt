@@ -33,6 +33,10 @@ data class ReadingSettings(
     val searchLanguage: String = "en",
     /** Minutes after midnight, or null for no reminder. */
     val reminder: Int? = null,
+    /** When the challenges that start from nothing began counting. */
+    val featsSince: Long? = null,
+    /** Books that have been given up on, by when. */
+    val stoppedBooks: Map<String, Long> = emptyMap(),
 ) {
     val dailyGoal: Int get() = if (unit == GoalUnit.PAGES) pagesGoal else minutesGoal
 
@@ -51,6 +55,8 @@ data class ReadingSettings(
         .put("picture", picture.key)
         .put("dayPictures", JSONObject(dayPictures.entries.associate { it.key.toString() to it.value.key }))
         .put("unlocked", JSONArray(unlocked.map { it.key }))
+        .put("featsSince", featsSince)
+        .put("stoppedBooks", JSONObject(stoppedBooks))
         .put("currentBookId", currentBookId)
         .put("countListening", countListening)
         .put("challenges", JSONArray(challenges.map { it.toJson() }))
@@ -82,6 +88,8 @@ data class ReadingSettings(
                     }
                 },
                 unlocked = json.strings("unlocked").mapNotNull { Picture.of(it) }.toSet(),
+                featsSince = if (json.isNull("featsSince")) null else json.optLong("featsSince"),
+                stoppedBooks = json.optJSONObject("stoppedBooks")?.let { all -> all.keys().asSequence().associateWith { all.optLong(it) } }.orEmpty(),
                 currentBookId = if (json.isNull("currentBookId")) null else json.optString("currentBookId"),
                 countListening = json.optBoolean("countListening", usual.countListening),
                 logByPercent = json.optBoolean("logByPercent", usual.logByPercent),
