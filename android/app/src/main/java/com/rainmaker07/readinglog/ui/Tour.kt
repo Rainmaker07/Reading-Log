@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -82,6 +83,7 @@ import kotlinx.coroutines.launch
 data class WhatsNew(val version: Int, val icon: ImageVector, val color: CoverColor, val title: String, val text: String) {
     companion object {
         val all = listOf(
+            WhatsNew(5, Icons.Filled.Percent, CoverColor.BLUE, "Page or percent, per book", "Each book remembers how you log it"),
             WhatsNew(4, Icons.Filled.Pets, CoverColor.TEAL, "Ten new animals", "Earned by how you read. See Pictures"),
             WhatsNew(3, Icons.Filled.BookmarkRemove, CoverColor.PLUM, "Didn't finish", "A shelf for books you gave up on"),
             WhatsNew(3, Icons.AutoMirrored.Filled.StarHalf, CoverColor.AMBER, "Half stars", "Tap a star twice for a half"),
