@@ -74,7 +74,9 @@ struct CompanionGrid: View {
                               base: unlocked ? c.coat.map { Color(hex: $0) } : Color(.systemGray4))
                     .frame(height: 104)
                     .clipShape(.rect(cornerRadius: c.kind == .scene ? 16 : 0))
-                Text(c.title).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                // Two lines, so that a long name is shown whole.
+                Text(c.title).font(.subheadline.bold()).multilineTextAlignment(.center)
+                    .lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
                 // Every tile keeps room for the longest hint and for progress, so that all are the same size.
                 Text(unlocked ? (selected ? "Chosen" : "Ready") : c.unlockHint)
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
