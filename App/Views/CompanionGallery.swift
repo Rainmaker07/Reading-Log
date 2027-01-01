@@ -38,17 +38,20 @@ struct CompanionGrid: View {
             let how: Earning = picture.isFeat ? .feats : picture.isForTogether ? .together : .usual
             return kinds.contains(picture.kind) && how == earning
         }
-        return VStack(alignment: .leading, spacing: 12) {
+        return Section {
+            ForEach(pictures) { tile($0, unlocked: open.contains($0)) }
+        } header: {
             Text(title).font(.title3.bold())
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
-                ForEach(pictures) { tile($0, unlocked: open.contains($0)) }
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, title == "Creatures" ? 0 : 10)
+                .padding(.bottom, -6)
         }
     }
 
     var body: some View {
         let open = settings.value.earned(stats, books: books, feats: feats)
-        VStack(alignment: .leading, spacing: 28) {
+        // One grid for every section: a grid each, stacked up, guesses their heights and jumps while scrolling.
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 18) {
             section("Creatures", [.creature], open)
             section("From challenges", [.creature], open, .feats)
             section("From reading together", [.creature], open, .together)

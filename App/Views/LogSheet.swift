@@ -27,8 +27,6 @@ struct LogSheet: View {
     @State private var typedMinutes: Int?
     @State private var date = Date()
     @State private var dateEdited = false
-    /// Print books only. Remembered, as an e-reader shows percentages every time.
-    @AppStorage("logByPercent") private var byPercent = false
     @State private var isAskingPages = false
 
     init(book: Book, seconds: Int?, onSave: @escaping (Book?) -> Void) {
@@ -39,6 +37,18 @@ struct LogSheet: View {
         _minutes = State(initialValue: Int((Double(seconds ?? 0) / 60).rounded()))
         let heard = Int(Double(seconds ?? 0) * book.speed)
         _position = State(initialValue: min(book.lastPosition, book.audioPosition + heard))
+    }
+
+    /// Print books only. Remembered for each book, as one may be on an e-reader and another on paper.
+    private var byPercent: Bool {
+        // Books without a choice of their own follow the one made before it was kept per book.
+        settings.value.percentBooks[book.id.uuidString] ?? UserDefaults.standard.bool(forKey: "logByPercent")
+    }
+    private var byPercentBinding: Binding<Bool> {
+        Binding(get: { byPercent }, set: { settings.value.percentBooks[book.id.uuidString] = $0 })
+    }
+    private var question: String {
+        book.isAudio ? "Where are you up to?" : byPercent ? "How far are you?" : "What page are you on?"
     }
 
     private var added: Int { max(0, page - book.currentPage) }
@@ -62,7 +72,7 @@ struct LogSheet: View {
                 }
                 Section { NoteFields(note: $note, isQuote: $isQuote, page: $quotePage, hasPages: !book.isAudio) }
             }
-            .navigationTitle(book.isAudio ? "Where are you up to?" : "What page are you on?")
+            .navigationTitle(question)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { CancelButton(hasChanges: hasChanges) { dismiss() } }
@@ -73,7 +83,7 @@ struct LogSheet: View {
         }
         .presentationDetents([.large])
         .interactiveDismissDisabled(hasChanges)
-        .alert(book.isAudio ? "Where are you up to?" : "What page are you on?", isPresented: $isTyping) {
+        .alert(question, isPresented: $isTyping) {
             if book.isAudio {
                 TextField("Hours", value: $typed, format: .number.grouping(.never)).keyboardType(.numberPad)
                 TextField("Minutes", value: $typedMinutes, format: .number.grouping(.never)).keyboardType(.numberPad)
@@ -138,7 +148,7 @@ struct LogSheet: View {
     private var printPlace: some View {
         Section {
             VStack(spacing: 14) {
-                Picker("Count in", selection: $byPercent) {
+                Picker("Count in", selection: byPercentBinding) {
                     Text("Page").tag(false)
                     Text("Percent").tag(true)
                 }

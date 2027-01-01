@@ -35,6 +35,8 @@ struct ReadingSettings: Codable, Equatable {
     var featsSince: Date?
     /// Books that have been given up on, by when.
     var stoppedBooks: [String: Date] = [:]
+    /// Which books are logged by percentage, once chosen on the logging screen.
+    var percentBooks: [String: Bool] = [:]
     var currentBookID: UUID?
     /// Whether listening fills a page goal.
     var countListening = true
@@ -89,6 +91,7 @@ struct ReadingSettings: Codable, Equatable {
         unlocked = value(.unlocked, [])
         featsSince = (try? c.decodeIfPresent(Date.self, forKey: .featsSince)) ?? nil
         stoppedBooks = value(.stoppedBooks, [:])
+        percentBooks = value(.percentBooks, [:])
         countListening = value(.countListening, true)
         currentBookID = (try? c.decodeIfPresent(UUID.self, forKey: .currentBookID)) ?? nil
         goalHistory = value(.goalHistory, [])
